@@ -13,7 +13,21 @@
     "mode": { "enum": ["backtest", "paper", "live"] },
     "strategy_id": { "type": "string" },
     "inputs_digest": { "type": "string" },
+    "session": { "type": "string", "format": "date" },
     "nav": { "$ref": "bar.json#/$defs/decimal" },
+    "gross_scale": { "type": "number" },
+    "risk": {
+      "type": "object",
+      "description": "M2 risk engine: breaker status, vol-control scale, portfolio and stressed vol, Ledoit-Wolf shrinkage, gate rejections. Absent when the risk engine is disabled.",
+      "properties": {
+        "breaker": { "type": "object" },
+        "vol_scale": { "type": "number" },
+        "sigma_p": { "type": ["number", "null"] },
+        "sigma_p_stress": { "type": ["number", "null"] },
+        "correlation": { "type": ["object", "null"] },
+        "gate_rejected": { "type": "array" }
+      }
+    },
     "instruments": {
       "type": "object",
       "additionalProperties": {
@@ -21,12 +35,14 @@
         "required": ["forecast", "target", "held", "order_qty"],
         "properties": {
           "features": { "type": "object" },
-          "forecast": { "type": "number" },
+          "forecast": { "type": ["number", "null"], "description": "null for a held position with no forecast today" },
           "ideal": { "type": "number" },
           "buffer_lo": { "type": "integer" },
           "buffer_hi": { "type": "integer" },
           "held": { "type": "string" },
+          "proposed": { "type": "string", "description": "target before risk constraints (M2)" },
           "target": { "type": "string" },
+          "constraints": { "type": "array", "items": { "type": "string" }, "description": "risk constraints that changed the target (M2)" },
           "order_qty": { "type": "string" }
         }
       }

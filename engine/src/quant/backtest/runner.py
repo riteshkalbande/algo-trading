@@ -36,10 +36,12 @@ def run_backtest(cfg: BacktestConfig, out_root: Path | None = None, data: Market
     ppy = cal.periods_per_year
     strategy = TrendStrategy(cfg.trend, periods_per_year=ppy)
     broker = SimBroker(cfg.run.initial_capital, cfg.costs)
-    result = BacktestEngine(data, cfg.universe, strategy, cfg.sizing, broker, cfg.run).run()
+    result = BacktestEngine(data, cfg.universe, strategy, cfg.sizing, broker, cfg.run, cfg.risk, cfg.portfolio).run()
 
     kw = {"periods_per_year": ppy, "calendar": cal.name}
     metrics = {"full": summarize(result.equity, result.cost_totals, **kw), "expired_orders": result.expired_orders}
+    if result.risk is not None:
+        metrics["risk"] = result.risk
     if broker.tds_receivable:
         metrics["tds_receivable_at_end"] = str(broker.receivable)
     if cfg.run.train_end is not None:

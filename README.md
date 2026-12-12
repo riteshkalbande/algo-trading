@@ -1,4 +1,4 @@
-# algo-trading — Milestone 1: deterministic backtester + Strategy A (trend)
+# algo-trading — M1 deterministic backtester + Strategy A (trend), M2 risk engine (in progress)
 
 Blueprint: [ARCHITECTURE_AND_STRATEGIES.md](ARCHITECTURE_AND_STRATEGIES.md). M1 choices: **15 % vol target**, CSV loader +
 optional free Yahoo fetch, Postgres/Timescale via docker-compose (file results by default), and three markets, each a
@@ -15,7 +15,7 @@ Backtest only. Nothing here connects to a broker or places orders.
 ## Layout
 
 ```
-contracts/schemas/     Bar, OrderCommand, OrderEvent, Fill, Decision, BacktestRun (JSON Schema, decimals as strings)
+contracts/schemas/     Bar, OrderCommand, OrderEvent, Fill, Decision, BacktestRun, RiskLimits (JSON Schema, decimals as strings)
 infra/                 docker-compose.yml (Timescale pg16, 127.0.0.1:55432) + migrations 0001-0003
 engine/src/quant/
   core/                SimClock, event queue, PointInTimeView (raises on look-ahead), Decimal money, canonical hashing
@@ -23,13 +23,18 @@ engine/src/quant/
                        synthetic data, Yahoo fetch + logged vendor-artifact repairs (repair.py)
   features/            EWMA vol (+ long-run blend), EMA/EWMAC, TSMOM
   strategies/trend/    Strategy A: 4 EWMAC speeds + 12m TSMOM, scaled to E|F|=10, capped ±20, FDM
-  portfolio/sizing.py  vol-targeted N*, 10 % no-trade buffer, gross-leverage cap (stand-in until the M2 risk engine)
+  portfolio/           sizing.py: vol-targeted N*, 10 % no-trade buffer, gross scaling
+                       covariance.py: Ledoit-Wolf constant-correlation shrinkage, stressed correlation, σ_p, IDM
+                       allocator.py: sleeve risk budgets, quarter-Kelly cap, pair-correlation cut, portfolio vol control
+  risk/ (M2)           limits.py (owner's limits), breakers.py (simulated circuit breakers), constrain.py (target
+                       shaping), gate.py (independent pre-trade gate the M3 OMS and Node gateway will call)
   execution/           cost model v1 with fee schedules us_equity / nse_equity_delivery / crypto_spot (spread, √-impact,
                        borrow, margin interest common), TDS receivable, SimBroker (no fills on zero-volume sessions)
   backtest/            event engine, metrics, manifest, report writer, calibration (training window only), runner
   persistence/pg.py    migrate / load snapshot / register run (optional psycopg)
 engine/config/         universe + run configs (TOML)
-engine/tests/          60 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting
+engine/tests/          90 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
+                       risk engine (Ledoit-Wolf vs the paper's formula, breakers, gate, 5 000-scenario property test)
 data/                  CSV data (synthetic/ generated; yahoo/, nse/, crypto_inr/ when fetched)
 ```
 
@@ -40,7 +45,7 @@ every IEEE-754 machine, which is what makes byte-identical results possible.
 
 ```powershell
 $env:PYTHONPATH = "src"
-python -m unittest discover -s tests -t .                       # full suite, ~7 s
+python -m unittest discover -s tests -t .                       # full suite, ~12 s
 python -m quant synth --out ../data/synthetic                    # seeded synthetic data
 python -m quant backtest --config config/trend_synthetic.toml    # -> results/<run_id>/
 python -m quant fetch-yahoo --universe config/universe_us_etf.toml --out ../data/yahoo
@@ -150,9 +155,65 @@ Stress windows (strategy vs benchmark): NSE COVID 2020 −5.0 % vs −36.0 %, 20
 * Costs hurt much less than in the US run because ₹10 lakh positions in ₹100–700 ETFs are not commission-bound and
   Indian delivery brokerage is zero; STT/stamp/GST are small for ETFs.
 
-## Known M1 simplifications
+## Milestone 2 — risk engine (built 2026-12-12; rest of M2 still to do)
 
-* Gross-leverage cap (2×) instead of the M2 portfolio risk engine; no concentration limits or breakers yet.
+Every backtest now runs, at each decision: **circuit breakers → sleeve allocation (quarter-Kelly cap) → portfolio vol
+control (Ledoit-Wolf correlation + stressed correlation) → buffer → concentration limits → order-size limits → independent
+pre-trade gate**. Set `[risk] enabled = false` to get Milestone 1 back byte for byte (a test checks the old fingerprint).
+
+Limits are the owner's paper-trading thresholds (`[risk]` in each config, shape in `contracts/schemas/risk_limits.json`).
+Where a range was given, the value used is:
+
+| Limit | Range given | Used |
+|---|---|---|
+| Daily loss: hard halt, flatten all | 2–3 % | 3 % (plus a 2 % soft "no new risk" breaker from the blueprint) |
+| Drawdown from high-water mark | 8–10 % | 10 % → halt |
+| Risk per position (at a 2σ daily stop) | 0.5–1 % NAV | 1 % |
+| Per-symbol exposure | 10–15 % NAV | 15 % |
+| Gross exposure | 100 % cash, 150–200 % margin | US 150 %, NSE and crypto 100 % |
+| Fat-finger order size | 2× vol-targeted size | 2× the average position, and ≤ 30 % NAV notional |
+| Order rate / duplicates | 5–10 per min, 5 s | 10 per min (the backtest paces orders like an OMS would), 5 s |
+| Data staleness / spread | 5–10 s, 0.5 % | 10 s, 0.5 % (spread is checked against live quotes only) |
+
+Not given by the owner, so blueprint defaults: net 100 %, sector 35 %, weekly loss 6 %, 1 % of ADV per order.
+Risk-reducing orders (toward flat, no flip) pass every limit, so a flatten can never be blocked.
+
+### Effect on the three markets (2026-12-12, same data and parameters as M1)
+
+| Market | Sharpe M1 → M2 | Vol | Max DD | Breaker trips (hard / soft / DD) | Main binding limit |
+|---|---|---|---|---|---|
+| US ETFs (run `58241458`, trial 7 on this snapshot) | 0.31 → 0.31 | 10.9 → 8.8 % | −26.2 → −20.8 % | 3 / 21 / 6 | net 100 %, symbol 15 %, sector 35 % |
+| US ETFs, 2× costs (`873fb0f2`) | −0.07 | 8.7 % | −37.7 % | 3 / 22 / 10 | same |
+| NSE ETFs (`e982b009`, trial 3) | 1.08 → 1.05 | 8.6 → 7.0 % | −12.4 → −11.5 % | 1 / 8 / 2 | symbol 15 % |
+| Crypto INR (`dd359d31`, trial 4) | 1.33 → 1.24 | 14.3 → 9.8 % | −22.6 → −18.7 % | 4 / 15 / 2 | vol control (stressed correlation), 740 sessions |
+
+What this says:
+
+* **The drawdown breaker does not cap total drawdown at 10 %.** In a backtest a latched halt is re-armed after 5 sessions
+  (standing in for an operator) and the high-water mark restarts there, so losses can stack across re-arms. Live, the
+  operator decides; if 10 % should be a hard floor, re-arm must not rebase.
+* **The limits cost Sharpe little but cut risk a lot**, mostly by holding the book below the 15 % vol target: realised vol
+  is 7–10 %. The 15 % per-symbol cap is the reason in the ETF universes (a low-vol bond ETF wants 30 %+ of NAV at full
+  risk). Raising τ will not fix this; looser symbol caps or more instruments would.
+* **The quarter-Kelly cap is not applied yet** because no strategy has a validated out-of-sample Sharpe. On the M1
+  number for US (0.31) it would cap Strategy A at 0.25 × 0.5 × 0.31 ≈ 3.9 % vol, a quarter of today's target.
+  Set `[portfolio.sleeves.A_trend] validated_sharpe` once the validation suite produces one.
+* Five of the eight crypto pairs have assumed half-spreads of 25–30 bps, i.e. full spreads at or above the 0.5 % limit.
+  The backtest has no quotes so it doesn't check them, but in paper trading those pairs will be rejected whenever live
+  spreads are that wide.
+* The gate rejected 0 of ~78 000 orders across these runs: the engine only emits orders the gate accepts, which is the
+  point (the M2 property test checks this over 5 000 random books, signals and breaker states).
+
+Still to do for M2 (blueprint §4): regime module (vol percentile, breadth, forward-filtered HMM), Strategy B (stat arb),
+the validation suite (walk-forward, purged K-fold + embargo, CPCV, deflated Sharpe, PBO, plateau scans, crisis replays)
+and promotion reports. Cross-market allocation with FX waits for those too.
+
+## Known simplifications
+
+* Simulated breakers see close-to-close losses only: an intraday breach is acted on at the next fill, so the loss at a
+  trip can exceed the threshold (gap risk).
+* Correlation is a 252-session Ledoit-Wolf estimate on total-return returns, re-estimated every 21 sessions; vols are the
+  strategy's own EWMA estimates. Stressed correlation pushes every pair halfway toward the sign that hurts the book.
 * FDM/IDM are config values (1.15 / 1.5) unless calibrated; calibration is in-sample by construction, and the report splits IS/OOS.
 * Constant margin rate (5.5 %) and borrow fee (0.30 %) — historical rates varied a lot.
 * With $100k, the $1 minimum commission is the largest cost line; a min-trade-size rule is a candidate for M2 validation.

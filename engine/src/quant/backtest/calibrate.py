@@ -14,6 +14,7 @@ from ..core.hashing import hash_obj
 from ..data.bars import MarketData
 from ..data.loader import load_market_data
 from ..data.snapshot import snapshot_hash
+from ..portfolio.covariance import diversification_multiplier  # noqa: F401  (re-exported for callers)
 from ..strategies.trend import TrendStrategy
 from .config import BacktestConfig
 
@@ -35,18 +36,6 @@ def _corr(xs: list[float], ys: list[float]) -> float | None:
     if sxx == 0 or syy == 0:
         return None
     return sxy / math.sqrt(sxx * syy)
-
-
-def diversification_multiplier(corr: list[list[float]], cap: float | None = None) -> float:
-    """1/√(wᵀρw) with equal weights; negative correlations floored at 0 (they're rarely stable)."""
-    n = len(corr)
-    w = 1.0 / n
-    total = 0.0
-    for i in range(n):
-        for j in range(n):
-            total += w * w * max(corr[i][j], 0.0)
-    dm = 1.0 / math.sqrt(total)
-    return min(dm, cap) if cap is not None else dm
 
 
 def _corr_matrix(series: dict[str, list[float]], names: list[str]) -> list[list[float]]:

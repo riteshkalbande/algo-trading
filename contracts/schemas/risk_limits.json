@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/risk_limits.json",
+  "title": "RiskLimits",
+  "description": "Hard risk limits enforced twice: by the Python risk engine when shaping targets and by the independent pre-trade gate (quant.risk.gate now, the Node gateway from M3). Exposure limits are fractions of NAV. Risk-reducing orders skip every limit except quantity sanity and duplicate checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "max_gross",
+    "max_net",
+    "max_symbol_gross",
+    "max_sector_gross",
+    "max_position_risk",
+    "stop_k",
+    "fat_finger_mult",
+    "max_order_notional",
+    "max_adv_frac",
+    "max_orders_per_min",
+    "duplicate_window_s",
+    "throttle_halt_mult",
+    "max_data_age_s",
+    "max_spread_bps",
+    "daily_soft_loss",
+    "daily_hard_loss",
+    "weekly_loss",
+    "max_drawdown",
+    "simulated_rearm_sessions"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "max_gross": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Σ|position notional| / NAV"
+    },
+    "max_net": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "|Σ signed notional| / NAV"
+    },
+    "max_symbol_gross": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "per-symbol |notional| / NAV"
+    },
+    "max_sector_gross": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "per-sector |notional| / NAV; an untagged symbol is its own sector"
+    },
+    "max_position_risk": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "|notional| · σ_daily · stop_k / NAV"
+    },
+    "stop_k": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "stop distance in daily sigmas"
+    },
+    "fat_finger_mult": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "order qty / |average vol-targeted position|"
+    },
+    "max_order_notional": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "order notional / NAV"
+    },
+    "max_adv_frac": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "order qty / 20-day ADV"
+    },
+    "max_orders_per_min": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "per strategy, risk-increasing orders"
+    },
+    "duplicate_window_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "same strategy/symbol/side/qty inside this window is rejected"
+    },
+    "throttle_halt_mult": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "attempts per minute above this × max_orders_per_min halt the strategy"
+    },
+    "max_data_age_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "seconds since the last tick"
+    },
+    "max_spread_bps": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "full bid-ask spread, live quotes only"
+    },
+    "daily_soft_loss": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "no new risk for the session"
+    },
+    "daily_hard_loss": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "flatten all and halt"
+    },
+    "weekly_loss": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "halt"
+    },
+    "max_drawdown": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "from the high-water mark: halt"
+    },
+    "simulated_rearm_sessions": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "backtests only: sessions before a latched halt is re-armed"
+    }
+  }
+}

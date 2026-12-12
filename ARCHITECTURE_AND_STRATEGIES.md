@@ -1,7 +1,7 @@
 # Architecture & Strategies Blueprint
 ### Multi-Strategy Systematic Trading Platform — Python (quant/execution brain) · Node.js (gateway/broker middleware) · React (monitoring & kill-switch)
 
-> **Status:** Milestone 1 implemented (deterministic backtester + Strategy A; see README.md). M2–M5 not started.
+> **Status:** Milestone 1 implemented (deterministic backtester + Strategy A; see README.md). M2 in progress: risk engine built (§2.1 layers 2–4, §2.2 pre-trade checks and simulated breakers); regime module, Strategy B and validation suite to do. M3–M5 not started.
 > **Date:** 2026-12-12
 > **Scope note:** This is an engineering blueprint, not investment advice. Return figures quoted below are *historical, literature-reported* ranges; they are gross of many real-world frictions and are not forecasts. Every strategy here can and will lose money in some regimes.
 

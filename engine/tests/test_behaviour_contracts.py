@@ -53,7 +53,7 @@ class CalibrationTest(unittest.TestCase):
 class ContractTest(unittest.TestCase):
     def test_schemas_are_well_formed(self):
         names = sorted(p.name for p in SCHEMAS.glob("*.json"))
-        self.assertEqual(names, ["backtest_run.json", "bar.json", "decision.json", "fill.json", "order_command.json", "order_event.json"])
+        self.assertEqual(names, ["backtest_run.json", "bar.json", "decision.json", "fill.json", "order_command.json", "order_event.json", "risk_limits.json"])
         for p in SCHEMAS.glob("*.json"):
             s = json.loads(p.read_text(encoding="utf-8"))
             self.assertIn("title", s)

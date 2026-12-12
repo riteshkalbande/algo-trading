@@ -17,7 +17,9 @@ from pathlib import Path
 from ..core.hashing import hash_obj
 from ..data.universe import Universe, load_universe
 from ..execution.costs import CostConfig
+from ..portfolio.allocator import PortfolioConfig
 from ..portfolio.sizing import SizingConfig
+from ..risk.limits import RiskLimits
 from ..strategies.trend import TrendConfig
 
 FILL_MODES = ("next_open", "next_close")
@@ -51,6 +53,8 @@ class BacktestConfig:
     data_dir: Path
     calibration: dict | None
     source_path: Path | None = None
+    risk: RiskLimits = RiskLimits()
+    portfolio: PortfolioConfig = PortfolioConfig()
 
     def resolved(self) -> dict:
         return {
@@ -60,6 +64,8 @@ class BacktestConfig:
             "sizing": self.sizing.to_dict(),
             "costs": self.costs.to_dict(),
             "calibration": self.calibration,
+            "risk": self.risk.to_dict(),
+            "portfolio": self.portfolio.to_dict(),
         }
 
     def config_hash(self) -> str:
@@ -101,6 +107,10 @@ def load_config(path: Path, overrides: dict | None = None) -> BacktestConfig:
     if "cost_multiplier" in overrides:
         costs_d["multiplier"] = overrides["cost_multiplier"]
 
+    risk_d = dict(raw.get("risk", {}))
+    if "risk_enabled" in overrides:
+        risk_d["enabled"] = bool(overrides["risk_enabled"])
+
     fill = r.get("fill", "next_open")
     if fill not in FILL_MODES:
         raise ValueError(f"run.fill must be one of {FILL_MODES}")
@@ -125,4 +135,6 @@ def load_config(path: Path, overrides: dict | None = None) -> BacktestConfig:
         data_dir=data_dir,
         calibration=calibration,
         source_path=path,
+        risk=RiskLimits.from_dict(risk_d),
+        portfolio=PortfolioConfig.from_dict(dict(raw.get("portfolio", {}))),
     )

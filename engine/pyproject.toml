@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "quant-engine"
 version = "0.1.0"
-description = "Deterministic backtester and Strategy A (trend) - Milestone 1"
+description = "Deterministic backtester, Strategy A (trend) and risk engine - Milestones 1-2"
 requires-python = ">=3.12"
 # The M1 engine is standard-library only, on purpose: pure-Python + - * / sqrt is bit-identical on
 # every IEEE-754 machine, which is what makes the golden byte-identical test possible.

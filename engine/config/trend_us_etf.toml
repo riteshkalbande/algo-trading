@@ -48,3 +48,35 @@ sec_fee_rate = "0.0000278"
 borrow_rate_annual = "0.0030"
 margin_rate_annual = "0.0550"
 cash_rate_annual = "0"
+
+# M2 risk engine (blueprint §2.1-2.2). Thresholds are the owner's paper-trading limits; see quant/risk/limits.py.
+[risk]
+enabled = true
+max_gross = 1.5              # owner: 150-200% on margin
+max_net = 1.0
+max_symbol_gross = 0.15        # owner range 10-15%
+max_sector_gross = 0.35
+max_position_risk = 0.01       # owner range 0.5-1%: loss at a 2-sigma daily stop
+stop_k = 2.0
+fat_finger_mult = 2.0
+max_order_notional = 0.30
+max_adv_frac = 0.01
+max_orders_per_min = 10
+duplicate_window_s = 5.0
+max_data_age_s = 10.0
+max_spread_bps = 50.0          # checked only against live quotes; backtests have none
+daily_soft_loss = 0.02
+daily_hard_loss = 0.03         # owner range 2-3%: flatten all and halt
+weekly_loss = 0.06
+max_drawdown = 0.10            # owner range 8-10% from the high-water mark
+simulated_rearm_sessions = 5
+
+[portfolio]
+vol_control = true
+stress_blend = 0.5
+corr_window = 252
+corr_min_obs = 126
+corr_refresh = 21
+# validated_sharpe must come from an earlier out-of-sample validation run (it sets the quarter-Kelly vol cap).
+# [portfolio.sleeves.A_trend]
+# validated_sharpe = 0.3

@@ -41,6 +41,8 @@ def _fmt(v) -> str:
 
 def render_equity(equity: list[dict]) -> str:
     cols = ["session", "nav", "cash", "gross", "net", "traded", "trade_costs", "holding_costs", "dividends", "positions", "bench_tr"]
+    if equity and "breaker" in equity[0]:
+        cols.append("breaker")  # M2 risk engine on
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(cols)
@@ -107,6 +109,17 @@ def render_report(manifest: dict, metrics: dict, issues: list[str]) -> str:
             for k, v in m["crisis_windows"].items():
                 lines.append(f"| {k} | {pct(v['strategy'])} | {pct(v.get('benchmark'))} |")
             lines.append("")
+    risk = metrics.get("risk")
+    if risk:
+        br = risk["breakers"]
+        trips = ", ".join(f"{k} {v}" for k, v in br["trips"].items())
+        binds = ", ".join(f"{k} {v}" for k, v in risk["constraint_binds"].items()) or "none"
+        lines += ["## Risk engine", "",
+                  f"- Circuit-breaker trips: {trips}; sessions halted {br['sessions_halted']}, "
+                  f"no-new-risk sessions {br['sessions_no_new_risk']} (simulated re-arm after a latched halt)",
+                  f"- Portfolio vol control scaled the book on {risk['vol_scaled_sessions']} sessions (min scale {num(risk['min_vol_scale'], 3)})",
+                  f"- Constraint binds (symbol-decisions): {binds}",
+                  f"- Pre-trade gate rejections: {risk['gate_rejections']}", ""]
     if issues:
         lines += ["## Data issues", ""] + [f"- {i}" for i in issues[:50]]
         if len(issues) > 50:
