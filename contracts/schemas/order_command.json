@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/order_command.json",
+  "title": "OrderCommand",
+  "description": "Python -> Node (cmd.orders). In M1 only the SimBroker consumes it. client_order_id is deterministic: retries reuse it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "cmd_id", "client_order_id", "type", "symbol", "side", "qty", "order_type", "tif", "strategy_id", "decision_id", "reduce_only"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "cmd_id": { "type": "string" },
+    "client_order_id": { "type": "string", "minLength": 16 },
+    "type": { "enum": ["NEW", "REPLACE", "CANCEL"] },
+    "symbol": { "type": "string" },
+    "side": { "enum": ["BUY", "SELL"] },
+    "qty": { "$ref": "bar.json#/$defs/decimal" },
+    "order_type": { "enum": ["MARKET_ON_OPEN", "MARKET_ON_CLOSE", "LIMIT", "MARKETABLE_LIMIT"] },
+    "limit": { "oneOf": [{ "$ref": "bar.json#/$defs/decimal" }, { "type": "null" }] },
+    "tif": { "enum": ["DAY", "GTC", "IOC", "OPG", "CLS"] },
+    "strategy_id": { "type": "string" },
+    "decision_id": { "type": "string" },
+    "reduce_only": { "type": "boolean" }
+  }
+}

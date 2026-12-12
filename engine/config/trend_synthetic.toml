@@ -1,0 +1,13 @@
+# Smoke-test config on seeded synthetic data. Same strategy defaults as the ETF config.
+
+[run]
+name = "A_trend_synthetic"
+universe = "universe_synthetic.toml"
+data_dir = "../../data/synthetic"
+start = "2001-03-01"
+initial_capital = "100000"
+fill = "next_open"
+seed = 7
+
+[sizing]
+vol_target = 0.15

@@ -1,0 +1,101 @@
+# NSE cash ETFs for Strategy A (INR, long-only: no overnight short selling in the Indian cash segment).
+# Narrow by construction: mostly Indian equity, plus gold/silver, two international ETFs and gilts. Index/commodity
+# futures would diversify far better but need paid continuous-contract data.
+#
+# STT: equity-oriented ETFs pay 0.001 % on sells only; gold, silver, debt and international ETFs are not
+# equity-oriented and pay none. Half-spreads are conservative guesses for these ETFs' typical quotes.
+# Holidays: NSE holidays follow lunar calendars. Add `holidays_file = "nse_holidays.txt"` (one date per line)
+# for a strict calendar; without it, gaps are judged against the other ETFs' trading days.
+
+[universe]
+name = "nse_etf_v1"
+calendar = "XNSE"
+currency = "INR"
+
+[[instrument]]
+symbol = "NIFTYBEES"
+data_symbol = "NIFTYBEES.NS"
+sector = "equity_in_large"
+half_spread_bps = 3.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0.00001" }
+description = "Nifty 50"
+
+[[instrument]]
+symbol = "JUNIORBEES"
+data_symbol = "JUNIORBEES.NS"
+sector = "equity_in_mid"
+half_spread_bps = 8.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0.00001" }
+description = "Nifty Next 50"
+
+[[instrument]]
+symbol = "BANKBEES"
+data_symbol = "BANKBEES.NS"
+sector = "equity_in_banks"
+half_spread_bps = 5.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0.00001" }
+description = "Nifty Bank"
+
+[[instrument]]
+symbol = "PSUBNKBEES"
+data_symbol = "PSUBNKBEES.NS"
+sector = "equity_in_banks"
+half_spread_bps = 15.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0.00001" }
+description = "Nifty PSU Bank"
+
+[[instrument]]
+symbol = "CPSEETF"
+data_symbol = "CPSEETF.NS"
+sector = "equity_in_psu"
+half_spread_bps = 10.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0.00001" }
+description = "CPSE (state-owned enterprises)"
+
+[[instrument]]
+symbol = "ITBEES"
+data_symbol = "ITBEES.NS"
+sector = "equity_in_it"
+half_spread_bps = 10.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0.00001" }
+description = "Nifty IT"
+
+[[instrument]]
+symbol = "GOLDBEES"
+data_symbol = "GOLDBEES.NS"
+sector = "metals"
+half_spread_bps = 5.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0" }
+description = "Gold"
+
+[[instrument]]
+symbol = "SILVERBEES"
+data_symbol = "SILVERBEES.NS"
+sector = "metals"
+half_spread_bps = 8.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0" }
+description = "Silver"
+
+[[instrument]]
+symbol = "MON100"
+data_symbol = "MON100.NS"
+sector = "equity_intl"
+half_spread_bps = 15.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0" }
+description = "Nasdaq-100 (INR, trades at a premium to NAV when overseas limits bind)"
+
+[[instrument]]
+symbol = "HNGSNGBEES"
+data_symbol = "HNGSNGBEES.NS"
+sector = "equity_intl"
+half_spread_bps = 25.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0" }
+description = "Hang Seng"
+
+[[instrument]]
+symbol = "LTGILTBEES"
+data_symbol = "LTGILTBEES.NS"
+sector = "bonds_gov"
+half_spread_bps = 15.0
+fees = { stt_buy_rate = "0", stt_sell_rate = "0" }
+description = "Long-term Indian government bonds"

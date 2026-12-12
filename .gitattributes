@@ -1,0 +1,2 @@
+# LF everywhere: identical bytes on every OS (the golden/determinism tests depend on it)
+* text=auto eol=lf

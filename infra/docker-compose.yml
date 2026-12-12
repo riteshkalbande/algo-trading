@@ -1,0 +1,30 @@
+# Milestone 1: research database only (Postgres 16 + TimescaleDB).
+# Redis, the Node gateway, the dashboard and Grafana arrive in M3/M4.
+#
+#   docker compose -f infra/docker-compose.yml up -d
+#   python -m quant db migrate
+#
+# Bound to 127.0.0.1 only. Change the password via ALGO_DB_PASSWORD (or a .env next to this file,
+# which must never be committed).
+name: algo-trading
+
+services:
+  db:
+    image: timescale/timescaledb:2.17.2-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: algo
+      POSTGRES_USER: migrator
+      POSTGRES_PASSWORD: ${ALGO_DB_PASSWORD:-algo_dev_only}
+    ports:
+      - "127.0.0.1:${ALGO_DB_PORT:-55432}:5432"
+    volumes:
+      - algo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U migrator -d algo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  algo_pgdata:

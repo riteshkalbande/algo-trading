@@ -1,0 +1,19 @@
+# Universe for the seeded synthetic dataset (python -m quant synth --out ../data/synthetic).
+
+[universe]
+name = "synthetic_v1"
+calendar = "XNYS"
+currency = "USD"
+
+[[instrument]]
+symbol = "AAA"
+[[instrument]]
+symbol = "BBB"
+[[instrument]]
+symbol = "CCC"
+[[instrument]]
+symbol = "DDD"
+[[instrument]]
+symbol = "EEE"
+[[instrument]]
+symbol = "FFF"

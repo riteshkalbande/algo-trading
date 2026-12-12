@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/bar.json",
+  "title": "Bar",
+  "description": "One OHLCV bar. ts is the bar CLOSE time in UTC. Prices are as traded (raw), not dividend-adjusted. Numeric values travel as decimal strings so no float rounding enters the wire format.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "symbol", "timeframe", "session", "ts", "open", "high", "low", "close", "volume", "source"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "symbol": { "type": "string", "minLength": 1 },
+    "timeframe": { "enum": ["1m", "1h", "1d"] },
+    "session": { "type": "string", "format": "date", "description": "Exchange session date (local)." },
+    "ts": { "type": "string", "format": "date-time", "description": "Bar close time, UTC." },
+    "open": { "$ref": "#/$defs/decimal" },
+    "high": { "$ref": "#/$defs/decimal" },
+    "low": { "$ref": "#/$defs/decimal" },
+    "close": { "$ref": "#/$defs/decimal" },
+    "volume": { "$ref": "#/$defs/decimal" },
+    "source": { "type": "string" }
+  },
+  "$defs": {
+    "decimal": { "type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?$" }
+  }
+}

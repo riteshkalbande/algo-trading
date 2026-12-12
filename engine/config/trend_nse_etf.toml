@@ -1,0 +1,40 @@
+# Strategy A on NSE cash ETFs. Literature parameters, no fitting. INR account, long-only, no leverage.
+# Fetch: python -m quant fetch-yahoo --universe config/universe_nse_etf.toml --out ../data/nse
+
+[run]
+name = "A_trend_nse_etf"
+universe = "universe_nse_etf.toml"
+data_dir = "../../data/nse"
+start = "2010-01-04"          # Yahoo NSE history starts 2009-01-02; one year of warm-up
+initial_capital = "1000000"   # ₹10 lakh
+fill = "next_close"           # NSE's official close is a 30-min VWAP; thin-ETF opening prints are unreliable
+seed = 0
+benchmark = "NIFTYBEES"
+
+[strategy.trend]
+tsmom_lookback = 252
+
+[sizing]
+vol_target = 0.15
+idm = 1.5
+buffer_frac = 0.10
+vol_floor_ann = 0.02
+max_gross_leverage = 1.0      # delivery trades are fully paid; margin funding (MTF) is not assumed
+allow_short = false           # no overnight shorts in the cash segment
+
+[costs]
+schedule = "nse_equity_delivery"
+default_half_spread_bps = "10"
+impact_coeff = 0.7
+brokerage_rate = "0"          # discount-broker delivery: zero brokerage
+brokerage_max_per_order = "20"
+dp_charge_per_sell = "15.93"
+stt_buy_rate = "0.001"        # overridden per ETF in the universe
+stt_sell_rate = "0.001"
+exchange_txn_rate = "0.0000297"
+sebi_rate = "0.000001"
+stamp_buy_rate = "0.00015"
+gst_rate = "0.18"
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"   # only if cash dips below zero from costs
+cash_rate_annual = "0"        # idle cash earns nothing here (pessimistic: a liquid ETF would earn ~6-7 %)

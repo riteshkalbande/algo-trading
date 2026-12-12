@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/order_event.json",
+  "title": "OrderEvent",
+  "description": "Node/SimBroker -> Python (evt.orders). One event per OMS state transition.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "client_order_id", "state", "filled_qty", "ts_recv"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "event_id": { "type": "string" },
+    "client_order_id": { "type": "string" },
+    "broker_order_id": { "type": ["string", "null"] },
+    "state": { "enum": ["PENDING_NEW", "ACKED", "PARTIALLY_FILLED", "FILLED", "PENDING_REPLACE", "PENDING_CANCEL", "CANCELED", "REJECTED", "EXPIRED", "UNKNOWN"] },
+    "filled_qty": { "$ref": "bar.json#/$defs/decimal" },
+    "avg_px": { "oneOf": [{ "$ref": "bar.json#/$defs/decimal" }, { "type": "null" }] },
+    "exec_id": { "type": ["string", "null"] },
+    "reason": { "type": ["string", "null"] },
+    "ts_broker": { "type": ["string", "null"], "format": "date-time" },
+    "ts_recv": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,50 @@
+# Strategy A on the US ETF universe. Literature parameters, no fitting.
+# Fetch data first:  python -m quant fetch-yahoo --universe config/universe_us_etf.toml --out ../data/yahoo
+# Optional calibration on a training window: python -m quant calibrate --config config/trend_us_etf.toml
+#   --train-end 2012-12-31 --out config/calibration/trend_us_etf_2012.json   and set run.calibration below.
+
+[run]
+name = "A_trend_us_etf"
+universe = "universe_us_etf.toml"
+data_dir = "../../data/yahoo"
+start = "2005-01-03"          # instruments join once they have 256 bars of history
+initial_capital = "100000"
+fill = "next_open"            # decision on close t -> market-on-open t+1
+seed = 0
+benchmark = "SPY"
+# calibration = "calibration/trend_us_etf_2012.json"
+
+[strategy.trend]
+speeds = [[8, 32], [16, 64], [32, 128], [64, 256]]
+tsmom_lookback = 252
+use_tsmom = true
+vol_span = 32
+vol_blend_long_run = true
+forecast_cap = 20.0
+fdm = 1.15
+min_history = 256
+
+[strategy.trend.ewmac_scalars]
+8_32 = 5.3
+16_64 = 3.75
+32_128 = 2.65
+64_256 = 1.87
+
+[sizing]
+vol_target = 0.15
+idm = 1.5
+buffer_frac = 0.10
+vol_floor_ann = 0.02
+max_gross_leverage = 2.0
+allow_short = true
+
+[costs]
+commission_per_share = "0.005"
+commission_min = "1.00"
+commission_max_pct = "0.01"
+default_half_spread_bps = "2"
+impact_coeff = 0.7
+sec_fee_rate = "0.0000278"
+borrow_rate_annual = "0.0030"
+margin_rate_annual = "0.0550"
+cash_rate_annual = "0"

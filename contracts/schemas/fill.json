@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/fill.json",
+  "title": "Fill",
+  "description": "One execution. exec_id is the dedupe key. Costs are split so TCA and cost-drag reporting can attribute them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "exec_id", "client_order_id", "symbol", "side", "qty", "px", "commission", "spread_cost", "impact_cost", "reg_fee", "ts"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "exec_id": { "type": "string" },
+    "client_order_id": { "type": "string" },
+    "symbol": { "type": "string" },
+    "side": { "enum": ["BUY", "SELL"] },
+    "qty": { "$ref": "bar.json#/$defs/decimal" },
+    "px": { "$ref": "bar.json#/$defs/decimal", "description": "Reference price before spread and impact (e.g. next open)." },
+    "commission": { "$ref": "bar.json#/$defs/decimal" },
+    "spread_cost": { "$ref": "bar.json#/$defs/decimal" },
+    "impact_cost": { "$ref": "bar.json#/$defs/decimal" },
+    "reg_fee": { "$ref": "bar.json#/$defs/decimal", "description": "Regulatory fees and transaction taxes: SEC fee (US); STT, stamp duty, SEBI fee, GST (NSE); GST on fees, plus TDS only when treated as a cost (crypto)." },
+    "ts": { "type": "string", "format": "date-time" }
+  }
+}

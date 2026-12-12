@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/backtest_run.json",
+  "title": "BacktestRun",
+  "description": "Run manifest. The same manifest must reproduce byte-identical result files. run_id is derived from the manifest hash, so it is reproducible too.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "code_hash", "config_hash", "data_snapshot_hash", "seed", "cost_model_version", "engine_version"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "run_id": { "type": "string" },
+    "code_hash": { "type": "string", "description": "sha256 over engine source files (algo-trading has no git repo of its own)." },
+    "git_sha": { "type": ["string", "null"] },
+    "config_hash": { "type": "string" },
+    "data_snapshot_hash": { "type": "string" },
+    "seed": { "type": "integer" },
+    "cost_model_version": { "type": "string" },
+    "engine_version": { "type": "string" },
+    "trials_count": { "type": "integer", "minimum": 1 }
+  }
+}

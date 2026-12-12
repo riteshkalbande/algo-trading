@@ -1,0 +1,110 @@
+# Diversified US-listed ETF proxies for Strategy A. Half-spreads are deliberately conservative
+# (wider than typical quoted spreads) and should be re-fitted from TCA once live fills exist.
+# ETF-only universes give far less diversification than futures: see blueprint §1.A.
+
+[universe]
+name = "us_etf_diversified_v1"
+calendar = "XNYS"
+currency = "USD"
+
+[[instrument]]
+symbol = "SPY"
+sector = "equity_us"
+half_spread_bps = 0.5
+description = "S&P 500"
+
+[[instrument]]
+symbol = "QQQ"
+sector = "equity_us"
+half_spread_bps = 0.5
+description = "Nasdaq-100"
+
+[[instrument]]
+symbol = "IWM"
+sector = "equity_us"
+half_spread_bps = 1.0
+description = "Russell 2000"
+
+[[instrument]]
+symbol = "EFA"
+sector = "equity_intl"
+half_spread_bps = 1.0
+description = "MSCI EAFE"
+
+[[instrument]]
+symbol = "EEM"
+sector = "equity_intl"
+half_spread_bps = 1.5
+description = "MSCI Emerging Markets"
+
+[[instrument]]
+symbol = "TLT"
+sector = "bonds_gov"
+half_spread_bps = 1.0
+description = "20+ year Treasuries"
+
+[[instrument]]
+symbol = "IEF"
+sector = "bonds_gov"
+half_spread_bps = 1.0
+description = "7-10 year Treasuries"
+
+[[instrument]]
+symbol = "LQD"
+sector = "bonds_credit"
+half_spread_bps = 1.5
+description = "Investment-grade corporates"
+
+[[instrument]]
+symbol = "HYG"
+sector = "bonds_credit"
+half_spread_bps = 1.5
+description = "High-yield corporates"
+
+[[instrument]]
+symbol = "GLD"
+sector = "metals"
+half_spread_bps = 1.0
+description = "Gold"
+
+[[instrument]]
+symbol = "SLV"
+sector = "metals"
+half_spread_bps = 2.0
+description = "Silver"
+
+[[instrument]]
+symbol = "DBC"
+sector = "commodities"
+half_spread_bps = 5.0
+description = "Broad commodities"
+
+[[instrument]]
+symbol = "USO"
+sector = "energy"
+half_spread_bps = 2.0
+description = "WTI crude (front-month roll; contango drag is real)"
+
+[[instrument]]
+symbol = "UUP"
+sector = "fx"
+half_spread_bps = 3.0
+description = "US dollar index"
+
+[[instrument]]
+symbol = "FXE"
+sector = "fx"
+half_spread_bps = 3.0
+description = "Euro"
+
+[[instrument]]
+symbol = "FXY"
+sector = "fx"
+half_spread_bps = 4.0
+description = "Japanese yen"
+
+[[instrument]]
+symbol = "VNQ"
+sector = "real_estate"
+half_spread_bps = 1.5
+description = "US REITs"

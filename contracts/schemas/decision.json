@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/decision.json",
+  "title": "Decision",
+  "description": "One strategy evaluation: enough to replay and explain every resulting order.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "decision_id", "ts", "mode", "strategy_id", "inputs_digest", "nav", "instruments"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "decision_id": { "type": "string" },
+    "ts": { "type": "string", "format": "date-time" },
+    "mode": { "enum": ["backtest", "paper", "live"] },
+    "strategy_id": { "type": "string" },
+    "inputs_digest": { "type": "string" },
+    "nav": { "$ref": "bar.json#/$defs/decimal" },
+    "instruments": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["forecast", "target", "held", "order_qty"],
+        "properties": {
+          "features": { "type": "object" },
+          "forecast": { "type": "number" },
+          "ideal": { "type": "number" },
+          "buffer_lo": { "type": "integer" },
+          "buffer_hi": { "type": "integer" },
+          "held": { "type": "string" },
+          "target": { "type": "string" },
+          "order_qty": { "type": "string" }
+        }
+      }
+    }
+  }
+}
