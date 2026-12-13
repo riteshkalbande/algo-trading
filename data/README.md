@@ -16,3 +16,7 @@ it by copying those rows; `trend_crypto_btc.toml` reads `crypto_inr/` directly, 
 
 Each fetch writes `_fetch_log.json` with row counts, splits and every vendor-artifact repair applied. A re-fetch on a
 later day produces a different data snapshot hash, so backtest run ids change with it.
+
+`onchain/` holds `BTC_coinmetrics.csv`: daily BTC price, market cap, MVRV, issuance (USD) and supply from 2010,
+from the Coin Metrics community API (`python -m quant fetch-coinmetrics`, logged in `onchain/_fetch_log.json`).
+The licence is CC BY-NC 4.0: research use only, never commit it. Strategy M v2 builds its risk score from it.

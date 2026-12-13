@@ -1,0 +1,50 @@
+# Strategy H: daily / weekly / monthly expected-move forecasts, traded only when the move clears costs + tax.
+# Spec and protocol: research/hypotheses/H_horizon_hurdle.md. Scalars and betas are fitted at run time on data up to
+# strategy.horizon.train_end; the backtest starts after it. Up to 100 % of the account (owner's choice), so the risk
+# engine is off: M3 needs limits chosen for this strategy before any paper trading.
+# NSE ETFs, equal slots. Gold / international ETFs are taxed as equity here (a simplification: they are not).
+
+[run]
+name = "H_horizon_nse_etf"
+universe = "universe_nse_etf.toml"
+data_dir = "../../data/nse"
+start = "2019-01-01"          # test window: after the training window below
+initial_capital = "1000000"
+fill = "next_close"
+seed = 0
+benchmark = "NIFTYBEES"
+sleeves = ["H_horizon"]
+
+[strategy.horizon]
+train_end = "2018-12-31"      # scalars and betas fitted on data up to here only
+hurdle_mult = 1.0             # trade only if expected move - tax drag >= 1.0 x round-trip cost
+horizons = { daily = 1, weekly = 5, monthly = 21 }
+tsmom_lookback = 252
+min_history = 256
+
+[tax]
+regime = "equity_in"
+
+[sizing]
+max_gross_leverage = 1.0
+allow_short = false           # long-only in every market
+
+[costs]
+schedule = "nse_equity_delivery"
+default_half_spread_bps = "10"
+impact_coeff = 0.7
+brokerage_rate = "0"          # discount-broker delivery: zero brokerage
+brokerage_max_per_order = "20"
+dp_charge_per_sell = "15.93"
+stt_buy_rate = "0.001"        # overridden per ETF in the universe
+stt_sell_rate = "0.001"
+exchange_txn_rate = "0.0000297"
+sebi_rate = "0.000001"
+stamp_buy_rate = "0.00015"
+gst_rate = "0.18"
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"   # only if cash dips below zero from costs
+cash_rate_annual = "0"        # idle cash earns nothing here (pessimistic: a liquid ETF would earn ~6-7 %)
+
+[risk]
+enabled = false               # see the note at the top

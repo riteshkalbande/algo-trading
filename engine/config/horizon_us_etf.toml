@@ -1,0 +1,44 @@
+# Strategy H: daily / weekly / monthly expected-move forecasts, traded only when the move clears costs + tax.
+# Spec and protocol: research/hypotheses/H_horizon_hurdle.md. Scalars and betas are fitted at run time on data up to
+# strategy.horizon.train_end; the backtest starts after it. Up to 100 % of the account (owner's choice), so the risk
+# engine is off: M3 needs limits chosen for this strategy before any paper trading.
+# US ETFs in USD, equal slots, taxed as foreign assets of an Indian resident (FX ignored).
+
+[run]
+name = "H_horizon_us_etf"
+universe = "universe_us_etf.toml"
+data_dir = "../../data/yahoo"
+start = "2019-01-01"          # test window: after the training window below
+initial_capital = "100000"
+fill = "next_open"
+seed = 0
+benchmark = "SPY"
+sleeves = ["H_horizon"]
+
+[strategy.horizon]
+train_end = "2018-12-31"      # scalars and betas fitted on data up to here only
+hurdle_mult = 1.0             # trade only if expected move - tax drag >= 1.0 x round-trip cost
+horizons = { daily = 1, weekly = 5, monthly = 21 }
+tsmom_lookback = 252
+min_history = 256
+
+[tax]
+regime = "foreign_in"
+
+[sizing]
+max_gross_leverage = 1.0
+allow_short = false           # long-only in every market
+
+[costs]
+commission_per_share = "0.005"
+commission_min = "1.00"
+commission_max_pct = "0.01"
+default_half_spread_bps = "2"
+impact_coeff = 0.7
+sec_fee_rate = "0.0000278"
+borrow_rate_annual = "0.0030"
+margin_rate_annual = "0.0550"
+cash_rate_annual = "0"
+
+[risk]
+enabled = false               # see the note at the top

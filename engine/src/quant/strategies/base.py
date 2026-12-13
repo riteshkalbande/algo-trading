@@ -18,6 +18,11 @@ class Forecast:
     sigma_ann: float  # the vol estimate the strategy used, so sizing is consistent with the signal
     sigma_daily: float
     features: Mapping[str, float] = field(default_factory=dict)
+    # Weight-mode strategies (Strategy H) give a target share of NAV instead of a vol-scaled forecast, and
+    # `hold` = keep the current position untouched (no rebalancing). None = the usual forecast sizing.
+    target_weight: float | None = None
+    hold: bool = False
+    target_qty: float | None = None  # weight mode with an exact quantity (Strategy M); overrides target_weight
 
 
 class Strategy:

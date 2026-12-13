@@ -295,6 +295,13 @@ class BacktestEngine:
             mult = float(inst.multiplier)
             sigma = max(fc.sigma_ann, cfg.vol_floor_ann)
             avg = average_position(navf, tau, weight, idm, sigma, price, mult)
+            if fc.target_weight is not None:  # weight mode (Strategy H): a share of NAV, no vol scaling
+                w = fc.target_weight if cfg.allow_short else max(fc.target_weight, 0.0)
+                ideal = w * navf / (price * mult)
+                if fc.target_qty is not None:
+                    ideal = fc.target_qty if cfg.allow_short else max(fc.target_qty, 0.0)
+                sized[sym] = (fc, price * mult, sigma, ideal, ideal)
+                continue
             f = fc.value if cfg.allow_short else max(fc.value, 0.0)
             sized[sym] = (fc, price * mult, sigma, avg, (f / 10.0) * avg)
 
@@ -315,7 +322,10 @@ class BacktestEngine:
             fresh = self.data.by_session[sym].get(s) is not None  # only trade on fresh data
             # buffer and rounding work in lots, so fractional crypto sizes and whole ETF shares share one code path
             lo, hi = buffer_bounds(ideal / lotf, avg / lotf, cfg.buffer_frac)
-            target = Decimal(buffered_target(held_lots, ideal / lotf, avg / lotf, cfg.buffer_frac)) * lot if fresh else held_dec
+            if fc.target_weight is not None:  # weight mode: trade only when the strategy says so, whole lots, no buffer
+                target = held_dec if (fc.hold or not fresh) else Decimal(int(ideal / lotf)) * lot
+            else:
+                target = Decimal(buffered_target(held_lots, ideal / lotf, avg / lotf, cfg.buffer_frac)) * lot if fresh else held_dec
             qty = target - held_dec
             record["instruments"][sym] = {
                 "forecast": fc.value, "sigma_ann": sigma, "features": dict(fc.features), "avg_position": avg,
@@ -358,6 +368,8 @@ class BacktestEngine:
         cfg = self.sizing
         lim = self.risk
         pc = self.portfolio
+        if any(fc.target_weight is not None for fc in forecasts.values()):
+            raise ValueError("weight-mode strategies (Strategy H) run without the risk engine for now ([risk] enabled = false)")
         sid = self.portfolio_id
         status = self.breaker_status
         regime = self.regime_state

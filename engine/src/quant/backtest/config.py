@@ -15,12 +15,15 @@ from decimal import Decimal
 from pathlib import Path
 
 from ..core.hashing import hash_obj
+from .tax import TaxConfig
 from ..data.universe import Universe, load_universe
 from ..execution.costs import CostConfig
 from ..portfolio.allocator import PortfolioConfig
 from ..portfolio.sizing import SizingConfig
 from ..regime.detector import RegimeConfig
 from ..risk.limits import RiskLimits
+from ..strategies.horizon import HorizonConfig
+from ..strategies.riskband import RiskBandConfig
 from ..strategies.statarb import StatArbConfig
 from ..strategies.trend import TrendConfig, apply_preset
 
@@ -63,13 +66,21 @@ class BacktestConfig:
     portfolio: PortfolioConfig = PortfolioConfig()
     statarb: StatArbConfig | None = None
     regime: RegimeConfig = RegimeConfig()
+    horizon: HorizonConfig | None = None
+    tax: TaxConfig = TaxConfig()
+    riskband: RiskBandConfig | None = None
 
     def resolved(self) -> dict:
-        return {
+        extra = {}
+        if self.tax.regime != "none":  # only when set, so existing configs keep their hashes
+            extra["tax"] = self.tax.to_dict()
+        return {**extra,
             "run": self.run.to_dict(),
             "universe": self.universe.to_dict(),
             "strategy": {**({"A_trend": self.trend.to_dict()} if "A_trend" in self.run.sleeves else {}),
-                         **({"B_statarb": self.statarb.to_dict()} if self.statarb is not None else {})},
+                         **({"B_statarb": self.statarb.to_dict()} if self.statarb is not None else {}),
+                         **({"H_horizon": self.horizon.to_dict()} if self.horizon is not None else {}),
+                         **({"M_riskband": self.riskband.to_dict()} if self.riskband is not None else {})},
             "sizing": self.sizing.to_dict(),
             "costs": self.costs.to_dict(),
             "calibration": self.calibration,
@@ -155,9 +166,30 @@ def load_config(path: Path, overrides: dict | None = None) -> BacktestConfig:
         train_end=train_end,
         sleeves=tuple(r.get("sleeves", ["A_trend"])),
     )
-    unknown_sleeves = set(run.sleeves) - {"A_trend", "B_statarb"}
+    solo = {"H_horizon", "M_riskband"}
+    unknown_sleeves = set(run.sleeves) - {"A_trend", "B_statarb"} - solo
     if unknown_sleeves or not run.sleeves:
-        raise ValueError(f"run.sleeves must be a non-empty subset of A_trend, B_statarb (got {list(run.sleeves)})")
+        raise ValueError(f"run.sleeves must be a non-empty subset of A_trend, B_statarb, H_horizon, M_riskband "
+                         f"(got {list(run.sleeves)})")
+    if solo & set(run.sleeves) and len(run.sleeves) > 1:
+        raise ValueError("H_horizon and M_riskband run on their own (e.g. run.sleeves = [\"M_riskband\"])")
+    riskband_cfg = None
+    if "M_riskband" in run.sleeves:
+        rd = dict(raw.get("strategy", {}).get("riskband", {}))
+        for k in ("mode", "base_frac", "deploy_by_half", "base_ref"):
+            if f"riskband_{k}" in overrides:
+                rd[k] = overrides[f"riskband_{k}"]
+        riskband_cfg = RiskBandConfig.from_dict(rd)
+    tax_cfg = TaxConfig.from_dict(dict(raw.get("tax", {})))
+    horizon_cfg = None
+    if "H_horizon" in run.sleeves:
+        hd = dict(raw.get("strategy", {}).get("horizon", {}))
+        hd.setdefault("tax_regime", tax_cfg.regime)
+        if "horizon_hurdle_mult" in overrides:
+            hd["hurdle_mult"] = overrides["horizon_hurdle_mult"]
+        if "horizon_tax_regime" in overrides:  # the hurdle's tax term only; the after-tax ledger still uses [tax]
+            hd["tax_regime"] = overrides["horizon_tax_regime"]
+        horizon_cfg = HorizonConfig.from_dict(hd)
     statarb_d = raw.get("strategy", {}).get("statarb")
     if "B_statarb" in run.sleeves and statarb_d is None:
         raise ValueError("run.sleeves includes B_statarb but there is no [strategy.statarb] table")
@@ -177,4 +209,7 @@ def load_config(path: Path, overrides: dict | None = None) -> BacktestConfig:
         portfolio=PortfolioConfig.from_dict(dict(raw.get("portfolio", {}))),
         statarb=StatArbConfig.from_dict(statarb_d) if "B_statarb" in run.sleeves else None,
         regime=RegimeConfig.from_dict(dict(raw.get("regime", {}))),
+        horizon=horizon_cfg,
+        tax=tax_cfg,
+        riskband=riskband_cfg,
     )

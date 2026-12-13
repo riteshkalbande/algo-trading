@@ -7,6 +7,7 @@
   validate      promotion report (every blueprint section 2.5 gate) for one strategy
   synth         write a seeded synthetic dataset (tests, smoke runs)
   fetch-yahoo   download free daily history for a universe (research-grade)
+  fetch-coinmetrics  free daily BTC price + on-chain history (Coin Metrics community API, non-commercial licence)
   db migrate | db load | db save-run
 """
 
@@ -111,6 +112,14 @@ def cmd_fetch(a) -> int:
     return 1 if any("error" in e for e in log) else 0
 
 
+def cmd_fetch_coinmetrics(a) -> int:
+    from .data.coinmetrics import fetch
+
+    e = fetch(a.asset, Path(a.out), a.start)
+    print(f"{e['asset']}: {e['rows']} rows {e['first']}..{e['last']} -> {Path(a.out)}")
+    return 0 if e["rows"] else 1
+
+
 def cmd_db(a) -> int:
     from .persistence import pg
 
@@ -165,6 +174,103 @@ def cmd_compare(a) -> int:
     return 0
 
 
+def cmd_horizon(a) -> int:
+    """Strategy H's call for the latest session: per-horizon expected moves against the cost + tax hurdle."""
+    from .backtest.config import load_config
+    from .backtest.runner import run_backtest
+
+    cfg = load_config(Path(a.config).resolve(), {"horizon_hurdle_mult": a.hurdle_mult} if a.hurdle_mult is not None else {})
+    if cfg.horizon is None:
+        print("this config does not run Strategy H (run.sleeves = [\"H_horizon\"])")
+        return 2
+    ro = run_backtest(cfg, Path(a.out), decide_on_last=True)
+    last = ro.result.decisions[-1]
+    m = ro.manifest
+    print(f"Strategy H on {Path(a.config).name}, decision at the close of {last['session']} "
+          f"(hurdle {cfg.horizon.hurdle_mult:g} x round-trip cost, tax regime {cfg.horizon.tax_regime})")
+    print(f"{'symbol':10s} {'now':>4s} {'cost':>6s} " + " ".join(f"{h:>22s}" for h in ("daily", "weekly", "monthly"))
+          + "  suggestion")
+    for sym, ins in sorted(last["instruments"].items()):
+        f = ins["features"]
+        if "hz.action" not in f:
+            continue
+        held = float(ins["held"]) > 0
+        cells = []
+        for h in ("daily", "weekly", "monthly"):
+            mark = {1.0: "BUY", -1.0: "SELL", 0.0: "-"}[f[f"hz.fire_{h}"]]
+            cells.append(f"{f[f'hz.mu_{h}'] * 100:+7.2f}% net {(f[f'hz.mu_{h}'] - f[f'hz.drag_{h}']) * 100:+6.2f}% {mark:>4s}")
+        act = {1.0: f"BUY to {f['hz.slot'] * 100:.0f}% of the account", -1.0: "SELL all", 0.0: "hold"}[f["hz.action"]]
+        if f["hz.action"] == 0.0:
+            act = "stay invested" if held else "stay out"
+        print(f"{sym:10s} {'in' if held else 'out':>4s} {f['hz.cost_rt'] * 100:5.2f}% " + " ".join(f"{c:>22s}" for c in cells) + f"  {act}")
+    print("each horizon: expected move, then net of expected tax; BUY / SELL = clears the hurdle. Orders fill at the "
+          "next session's " + ("open" if cfg.run.fill == "next_open" else "close") + ".")
+    at = ro.metrics.get("after_tax", {})
+    bh = ro.metrics.get("buy_and_hold", {})
+    full = ro.metrics["full"]
+    print(f"backtest {cfg.run.start} -> {last['session']}: pre-tax {full['total_return'] * 100:+.0f}% "
+          f"(Sharpe {full['sharpe']:.2f}, max DD {full['max_drawdown'] * 100:.0f}%); after tax, sold at the end "
+          f"{at.get('final_after_tax_liquidated', 0):,.0f} vs buy-and-hold {bh.get('final_after_tax_liquidated', 0):,.0f}")
+    print(f"run_id        {m['run_id']}")
+    return 0
+
+
+def cmd_riskband(a) -> int:
+    """Strategy M: today's risk score and action, then risk-band DCA vs plain DCA vs lump sum through the same engine."""
+    from .backtest.config import load_config
+    from .backtest.runner import run_backtest
+    from .strategies.riskband import buy_multiple, sell_band
+
+    path = Path(a.config).resolve()
+    if load_config(path).riskband is None:
+        print("this config does not run Strategy M (run.sleeves = [\"M_riskband\"])")
+        return 2
+    runs = [("risk-band DCA", {}), ("plain DCA", {"riskband_mode": "plain_dca"}), ("lump sum", {"riskband_mode": "lump_sum"})]
+    runs += [(f"risk-band, base {float(b) * 100:g}%", {"riskband_base_frac": float(b)})
+             for b in (a.base_fracs.split(",") if a.base_fracs else [])]
+    rows = []
+    for label, ov in runs:
+        cfg = load_config(path, ov)
+        ro = run_backtest(cfg, Path(a.out), decide_on_last=(label == "risk-band DCA"))
+        if label == "risk-band DCA":
+            last = ro.result.decisions[-1]
+            print(f"Strategy M on {path.name}, as of the close of {last['session']}")
+            for sym, ins in sorted(last["instruments"].items()):
+                f = ins["features"]
+                if "rm.score" not in f:
+                    print(f"  {sym}: score not ready")
+                    continue
+                sc = f["rm.score"]
+                band = f"{int(sc * 10 + 1e-9) / 10:.1f}-{int(sc * 10 + 1e-9) / 10 + 0.1:.1f}"
+                k, j = buy_multiple(sc), sell_band(sc)
+                zone = f"buy {k}x base weekly" if k else f"scale-out band {j} (sell {j}/15 of the stack once per cycle)"
+                act = {1.0: "BUY at the next open", -1.0: "SELL at the next open", 0.0: "no trade today"}[f["rm.action"]]
+                names = {"reg": "regression", "ma": "SMA50/350", "mayer": "Mayer", "mvrv": "MVRV-Z", "puell": "Puell"}
+                comps = ", ".join(f"{names[k[5:]]} {v:.2f}" for k, v in f.items() if k.startswith("rm.c_"))
+                print(f"  {sym}: risk {sc:.3f} (band {band}: {zone}); components: {comps}; {act}. "
+                      f"Holding {float(ins['held']):g}")
+            print(f"  decisions are taken on weekday {cfg.riskband.decide_weekday} (6 = Sunday) only")
+            print()
+        fills = ro.result.fills
+        eq = ro.result.equity
+        expo = sum(float(e["gross"]) / float(e["nav"]) for e in eq if float(e["nav"]) > 0) / len(eq)
+        blocked = sum(1 for d in ro.result.decisions for i in d["instruments"].values()
+                      if i["features"].get("rm.blocked"))
+        at = ro.metrics.get("after_tax", {})
+        rows.append((label, at.get("final_pre_tax", 0), at.get("final_after_tax_liquidated", 0),
+                     ro.metrics["full"]["max_drawdown"], expo, sum(f.side == "BUY" for f in fills),
+                     sum(f.side == "SELL" for f in fills), blocked, at.get("tax_paid", 0) + at.get("tax_on_liquidation", 0),
+                     ro.manifest["run_id"]))
+    print(f"{'':24s} {'pre-tax':>13s} {'after tax*':>13s} {'max DD':>7s} {'in BTC':>7s} {'buys':>5s} {'sells':>5s} "
+          f"{'guarded':>7s} {'tax':>12s}")
+    for r in rows:
+        print(f"{r[0]:24s} {r[1]:13,.0f} {r[2]:13,.0f} {r[3] * 100:6.1f}% {r[4] * 100:6.1f}% {r[5]:5d} {r[6]:5d} "
+              f"{r[7]:7d} {r[8]:12,.0f}")
+    print("* sold on the last day, Indian tax settled each financial year. 'in BTC' = average share of the account "
+          "invested; 'guarded' = sales cut short by the FIFO tax guard.")
+    return 0
+
+
 def cmd_gen_eg_table(a) -> int:
     from .strategies.statarb.egtable import TABLE_PATH, write_table
 
@@ -210,6 +316,18 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--report-dir", help="default: <out>/compare")
     k.set_defaults(fn=cmd_compare)
 
+    h = sub.add_parser("horizon", help="Strategy H: today's daily / weekly / monthly calls against the cost + tax hurdle")
+    h.add_argument("--config", required=True)
+    h.add_argument("--hurdle-mult", type=float, default=None)
+    h.add_argument("--out", default=str(ENGINE_ROOT / "results"))
+    h.set_defaults(fn=cmd_horizon)
+
+    rb = sub.add_parser("riskband", help="Strategy M: today's risk score, and risk-band DCA vs plain DCA vs lump sum")
+    rb.add_argument("--config", required=True)
+    rb.add_argument("--base-fracs", default="", help="extra base sizes to compare, e.g. 0.005,0.02")
+    rb.add_argument("--out", default=str(ENGINE_ROOT / "results"))
+    rb.set_defaults(fn=cmd_riskband)
+
     s = sub.add_parser("synth")
     s.add_argument("--out", required=True)
     s.add_argument("--symbols", default="AAA,BBB,CCC,DDD,EEE,FFF")
@@ -234,6 +352,12 @@ def main(argv: list[str] | None = None) -> int:
 
     g = sub.add_parser("gen-eg-table", help="regenerate the Engle-Granger null table fixture (seeded)")
     g.set_defaults(fn=cmd_gen_eg_table)
+
+    cm = sub.add_parser("fetch-coinmetrics", help="free daily BTC price + on-chain history (Coin Metrics community)")
+    cm.add_argument("--asset", default="btc")
+    cm.add_argument("--start", default="2010-01-01")
+    cm.add_argument("--out", default=str(ENGINE_ROOT.parent / "data" / "onchain"))
+    cm.set_defaults(fn=cmd_fetch_coinmetrics)
 
     d = sub.add_parser("db")
     dsub = d.add_subparsers(dest="db_cmd", required=True)

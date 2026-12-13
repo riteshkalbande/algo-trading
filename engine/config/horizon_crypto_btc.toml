@@ -1,0 +1,47 @@
+# Strategy H: daily / weekly / monthly expected-move forecasts, traded only when the move clears costs + tax.
+# Spec and protocol: research/hypotheses/H_horizon_hurdle.md. Scalars and betas are fitted at run time on data up to
+# strategy.horizon.train_end; the backtest starts after it. Up to 100 % of the account (owner's choice), so the risk
+# engine is off: M3 needs limits chosen for this strategy before any paper trading.
+# BTC alone: one slot = 98 % of the account.
+
+[run]
+name = "H_horizon_btc"
+universe = "universe_crypto_btc.toml"
+data_dir = "../../data/crypto_inr"
+start = "2019-01-01"          # test window: after the training window below
+initial_capital = "1000000"
+fill = "next_open"
+seed = 0
+benchmark = "BTC"
+sleeves = ["H_horizon"]
+
+[strategy.horizon]
+train_end = "2018-12-31"      # scalars and betas fitted on data up to here only
+hurdle_mult = 1.0             # trade only if expected move - tax drag >= 1.0 x round-trip cost
+horizons = { daily = 1, weekly = 7, monthly = 30 }   # 24x7: calendar days
+tsmom_lookback = 365
+min_history = 365
+
+[tax]
+regime = "crypto_in"
+
+[sizing]
+max_gross_leverage = 1.0
+allow_short = false           # long-only in every market
+
+[costs]
+schedule = "crypto_spot"
+default_half_spread_bps = "20"
+impact_coeff = 0.7
+taker_fee_rate = "0.002"      # typical Indian-venue spot taker fee; verify against yours
+gst_rate = "0.18"             # GST on the exchange fee
+tds_sell_rate = "0.01"        # 1 % TDS on every sell (Section 194S) from 2022-07-01
+tds_effective_from = "2022-07-01"
+tds_treatment = "receivable"  # tax prepayment, credited back after the financial year; "cost" to treat as lost
+tds_refund_month = 10
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"
+cash_rate_annual = "0"
+
+[risk]
+enabled = false               # see the note at the top

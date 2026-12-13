@@ -9,8 +9,10 @@ circuit breakers, Ledoit-Wolf vol control, allocator, pre-trade gate), regime mo
 correlation, forward-filtered HMM), Strategy B (cointegrated ETF pairs, US only), multi-sleeve engine, validation suite
 (CPCV, walk-forward, DSR, PBO, plateau, crisis replays) and a promotion report per strategy in `research/promotion/`.
 Nothing is promoted. Crypto research (2026-12-13): Strategy A presets `baseline` / `v2_fast` / `v3_breakout`
-(`strategies/trend/presets.py`, compared with `quant compare`); BTC per-symbol cap 40 % (owner's decision). M3–M5 not
-started; next is M3.
+(`strategies/trend/presets.py`, compared with `quant compare`); BTC per-symbol cap 40 % (owner's decision). Strategy H (daily/weekly/monthly expected moves traded only past
+a cost + tax hurdle, `strategies/horizon/`, Indian after-tax ledger `backtest/tax.py`) failed its pre-registered test
+(`research/hypotheses/H_horizon_hurdle.md`). Strategy M (BTC risk-band DCA, `strategies/riskband/`, `quant riskband`)
+lost to plain DCA after tax (`research/hypotheses/M_riskband_dca.md`); v2 (Coin Metrics on-chain score, `riskband_crypto_btc_v2.toml`) beat DCA per cycle but failed over the whole period (`M_riskband_v2.md`). v3 is **frozen** (2026-12-14) for a forward test only (`M_riskband_v3.md`, weekly `research/scripts/riskband_forward.py`): never edit its config or `strategies/riskband/strategy.py` in a way that changes `FrozenV3Test`'s hashes; write v4 instead. M3–M5 not started; next is M3.
 
 ## Hard rules
 
@@ -57,12 +59,15 @@ started; next is M3.
 
 ```powershell
 $env:PYTHONPATH = "src"
-python -m unittest discover -s tests -t .          # 127 tests, ~45 s; run before every commit
+python -m unittest discover -s tests -t .          # 154 tests, ~65 s; run before every commit
 python -m quant backtest --config config/trend_us_etf.toml   # also trend_nse_etf.toml, trend_crypto_inr.toml
 python -m quant backtest --config config/trend_us_etf.toml --cost-multiplier 2
 python -m quant backtest --config config/statarb_us_etf.toml        # Strategy B; also portfolio_us_etf.toml (A+B)
 python -m quant validate --config config/trend_us_etf.toml          # promotion report, ~12 backtests, minutes
 python -m quant compare --config config/trend_crypto_btc.toml       # baseline vs v2_fast vs v3_breakout signals
+python -m quant horizon --config config/horizon_crypto_btc.toml     # Strategy H calls vs hurdle (+ crypto_inr/nse_etf/us_etf)
+python -m quant riskband --config config/riskband_crypto_btc.toml   # Strategy M score + band DCA vs plain DCA vs lump sum
+python -m quant fetch-coinmetrics   # BTC on-chain history for Strategy M v2 (CC BY-NC: research only, never commit)
 python -m quant calibrate --config X --preset v2_fast --train-end D --out config/calibration/Y.json
 ```
 
@@ -75,10 +80,11 @@ Fetching data, the optional Postgres setup and `reproduce` are in the README. Th
 ## Code layout
 
 `engine/src/quant/`: `core` (clock, events, point-in-time view, money, hashing), `data` (calendars XNYS/XNSE/24x7,
-loader, Yahoo fetch, repair), `features`, `strategies/trend` (+ `presets.py`), `strategies/statarb` (pairs, Engle-Granger null table
+loader, Yahoo fetch, repair), `features`, `strategies/trend` (+ `presets.py`), `strategies/horizon` (Strategy H, weight-mode `Forecast.target_weight`, risk
+engine off), `strategies/riskband` (Strategy M, exact `Forecast.target_qty`), `strategies/statarb` (pairs, Engle-Granger null table
 fixture), `regime` (detector, HMM), `portfolio` (sizing, covariance, allocator), `risk` (limits, breakers, constrain,
 gate), `validation` (stats, cv, promote), `execution` (cost schedules
-us_equity / nse_equity_delivery / crypto_spot, SimBroker with TDS receivable), `backtest` (+ `compare.py`), `persistence/pg.py`. Research
+us_equity / nse_equity_delivery / crypto_spot, SimBroker with TDS receivable), `backtest` (+ `compare.py`, `tax.py`), `persistence/pg.py`. Research
 scripts (event studies, variant and volatility experiments) are in `research/scripts/`; their outputs stay uncommitted.
 Market and run settings live in `engine/config/*.toml`; contracts shared with the future Node gateway are in
 `contracts/schemas/`.

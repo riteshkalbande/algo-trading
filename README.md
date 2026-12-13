@@ -25,6 +25,11 @@ engine/src/quant/
   features/            EWMA vol (+ long-run blend), EMA/EWMAC, TSMOM, continuous breakout, volume thrust (research only)
   strategies/trend/    Strategy A: 4 EWMAC speeds + 12m TSMOM, scaled to E|F|=10, capped ±20, FDM; presets.py:
                        baseline / v2_fast (EWMAC 4/16..32/128) / v3_breakout (+ 20- and 40-day breakouts)
+  strategies/horizon/  Strategy H (research, failed its test): daily / weekly / monthly expected moves, traded only past
+                       a round-trip cost + expected-tax hurdle; long-only, slots of up to 100 % of the account
+  strategies/riskband/ Strategy M (research, failed vs plain DCA): 0-1 price-only BTC risk score (expanding log-log
+                       regression residual, SMA50/350, Mayer multiple; percentile ranks), weekly band DCA, tranche
+                       scale-out, FIFO "never sell at a loss" tax guard; plain_dca / lump_sum benchmark modes
   strategies/statarb/  Strategy B: Engle-Granger pairs within groups, BH-FDR, OU half-life, z-score rules; simulated
                        Engle-Granger null table (eg_null_t252.json, regenerate with `python -m quant gen-eg-table`)
   regime/ (M2)         detector.py: vol percentile, breadth, average correlation, forward-filtered 2-state HMM with
@@ -39,10 +44,11 @@ engine/src/quant/
   execution/           cost model v1 with fee schedules us_equity / nse_equity_delivery / crypto_spot (spread, √-impact,
                        borrow, margin interest common), TDS receivable, SimBroker (no fills on zero-volume sessions)
   backtest/            event engine, metrics, manifest, report writer, calibration (training window only), runner,
-                       compare.py (latest signals of the three presets side by side, with their backtests)
+                       compare.py (latest signals of the three presets side by side, with their backtests),
+                       tax.py (Indian after-tax ledger: FIFO lots, crypto / NSE / foreign rules, FY settlement)
   persistence/pg.py    migrate / load snapshot / register run (optional psycopg)
 engine/config/         universe + run configs (TOML)
-engine/tests/          131 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
+engine/tests/          154 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
                        risk engine (Ledoit-Wolf vs the paper's formula, breakers, gate, 5 000-scenario property test),
                        regime (HMM look-ahead exit test), Strategy B, validation statistics, two-sleeve engine,
                        trend presets and compare
@@ -70,6 +76,14 @@ python -m quant reproduce results/<run_id> --config config/trend_us_etf.toml    
 python -m quant calibrate --config config/trend_us_etf.toml --train-end 2012-12-31 --out config/calibration/trend_2012.json
 python -m quant compare --config config/trend_crypto_btc.toml     # baseline vs v2_fast vs v3_breakout: latest signals
 python -m quant compare --config config/trend_crypto_inr.toml     # same for the 8 coins (-> results/compare/)
+python -m quant horizon --config config/horizon_crypto_btc.toml   # Strategy H: today's daily/weekly/monthly calls vs hurdle
+                                                                 # also horizon_crypto_inr / horizon_nse_etf / horizon_us_etf
+python -m quant fetch-coinmetrics                                 # free BTC price + on-chain history 2010-> (data/onchain/)
+python -m quant riskband --config config/riskband_crypto_btc_v2.toml  # Strategy M v2 score (needs fetch-coinmetrics)
+python -m quant riskband --config config/riskband_crypto_btc_v3.toml  # v3 (frozen 2026-12-14): today's call
+python ../research/scripts/riskband_forward.py    # weekly v3 forward-test status + append-only decision log
+python -m quant riskband --config config/riskband_crypto_btc.toml # Strategy M: today's risk score + band DCA vs plain DCA
+                                                                 # vs lump sum (also riskband_crypto_eth; --base-fracs)
 python -m quant backtest --config config/trend_crypto_btc.toml --preset v3_breakout   # needs a matching calibration
 python -m quant validate --config config/trend_us_etf.toml        # promotion report (about 12 backtests)
 ```
@@ -307,6 +321,122 @@ and prints, for each instrument, the view (forecast), the wanted position, what 
 at the next open, plus the per-rule votes and a backtest table. A "signals" run also decides on the last bar (normal
 backtests skip it, having nothing to fill it with) and gets its own run_id. These presets are research results, not
 promoted strategies: crypto trend still fails its promotion report (2018 crisis drawdown).
+
+## Strategy H: horizon forecasts with a cost and tax hurdle (2026-12-13)
+
+The owner asked for a bot that makes daily, weekly and monthly forecasts and trades only when the expected move clears
+a strict hurdle: brokerage, exchange fees, STT, slippage and tax drag. For example, a 0.15 % expected move against
+0.20 % round-trip costs is skipped.
+
+**How it works.** For each instrument and horizon:
+* It averages a horizon's trend rules into a forecast:
+  * daily: EWMAC 2/8 and 4/16;
+  * weekly: EWMAC 8/32 and a 20-day breakout;
+  * monthly: EWMAC 16/64 and 32/128, a 40-day breakout and 12-month TSMOM.
+* It turns the forecast into an expected move with a slope β fitted on data up to 2018 only.
+* It compares that move with the round-trip cost from the engine's own cost model, plus the expected income tax.
+
+Crypto's 31.2 % with no loss set-off taxes the upside of every trade. It buys a full slot (up to 100 % of the account
+for BTC alone) when some horizon clears the hurdle, and sells everything when one clears it on the downside. It does
+nothing in between, so there is no rebalancing.
+
+`backtest/tax.py` applies Indian tax to the fills and settles each financial year, and buy-and-hold gets the same
+treatment. Pre-registration and full results: `research/hypotheses/H_horizon_hurdle.md`.
+
+**Result: it failed its pre-registered test.** The test window is 2019 → 2026-12; the values below are after tax,
+everything sold on the last day.
+
+| Config | H (m = 1) | H, no hurdle | buy-and-hold |
+|---|---|---|---|
+| BTC, ₹10L | ₹81.8L | ₹61.2L | ₹114.4L |
+| 8 coins, ₹10L | ₹249.4L | ₹196.3L | ₹176.3L |
+| NSE ETFs, ₹10L | ₹21.3L | ₹22.0L | ₹27.5L |
+| US ETFs, $100k | $144.9k | $144.9k | $178.1k |
+
+* **The hurdle trades less, as intended.** Daily forecasts cleared it only 3 times on BTC, and never on ETFs, where
+  daily trend had no predictive slope at all.
+* **It didn't improve after-tax money.** A tiny-hurdle control moved results by −4 % to +3 %.
+* **H trailed buy-and-hold after tax in 3 of 4 markets.** It beat buy-and-hold only on the 8 coins, which are
+  hindsight survivors, and with a −74 % after-tax drawdown. Its drawdowns were smaller than buy-and-hold's in every
+  market.
+* **The 31.2 % no-set-off crypto tax hit hard.** H paid ₹57L on BTC from ₹211L pre-tax.
+
+Not promoted; kept as research. `quant horizon` prints the daily calls so they can be watched.
+
+## Strategy M: macro risk-band DCA for crypto (2026-12-13)
+
+The owner asked for a risk-band dynamic DCA for crypto, following public descriptions of a popular "risk metric". That
+metric's formula isn't public, so this is our own price-only version without on-chain data.
+
+**The risk score** runs from 0 to 1 and uses expanding windows only. It weighs three components:
+* 50 %: the residual of a log-log regression of price on days since genesis, refit weekly;
+* 25 %: SMA50 / SMA350;
+* 25 %: the Mayer multiple.
+
+Each component is ranked against its own history.
+
+**The trading rules:**
+* Every Sunday it buys 5×, 4×, … 1× a base amount in the bands below 0.5.
+* It sells 1/15, 2/15, … 5/15 of the stack the first time each band from 0.5 to 1.0 is reached, re-arming below 0.4.
+* A FIFO guard never sells a lot below cost × 1.05.
+
+Pre-registration and full results: `research/hypotheses/M_riskband_dca.md`.
+
+**Result: BTC, 2017 → 2026-12, ₹10L**, after tax with everything sold at the end:
+
+| | After tax | Max drawdown | Average in BTC |
+|---|---|---|---|
+| Risk-band DCA | ₹0.72 cr | −55 % | 42 % |
+| Plain weekly DCA | ₹1.50 cr | −79 % | 93 % |
+| Lump sum | ₹4.34 cr | −81 % | 100 % |
+
+* **It failed its main test**, beating plain DCA after tax. ETH showed the same pattern.
+* **What worked:** it bought heavily in the 2018, 2022 and 2026 bears and paid far less tax. Its drawdown was smaller,
+  even compared with a static holding at the same average exposure.
+* **What didn't:**
+  * The score stayed high through all of 2017, so it never bought into the 2017 run.
+  * It sold out during 2020 and was about 2 % in BTC in 2021.
+  * The regression residual drifts down as returns diminish, so the score reads hot early and cold late.
+
+**Owner's comparison, 2026-12-14 (post-hoc).** Each 1 January and each BTC cycle was started fresh. In the first
+cycle, all cash is invested by the time the score reaches 0.5 (`deploy_by_half = "first"`). After tax:
+
+| Cycle | Band | Plain DCA | Hold | Max DD, band / hold |
+|---|---|---|---|---|
+| 2016-10 → 2018-12 | −2 % | +51 % | +319 % | −29 % / −81 % |
+| 2018-12 → 2022-11 | +348 % | +103 % | +304 % | −49 % / −74 % |
+| 2022-11 → 2026-12 | +97 % | +29 % | +133 % | −47 % / −64 % |
+
+* **From each 1 January to its cycle's end**, the band strategy beat plain DCA from 5 of 10 starts and holding from 7.
+  Its drawdown was smaller every time. The cycle ends sit at bear-market lows, which favours holding less BTC.
+* **2017 was its worst case.** The score sat in the sell bands for the whole run.
+* **The start point dominates the result.** See `research/scripts/riskband_windows.py` and the hypothesis file.
+
+**v2, 2026-12-14** (`riskband_crypto_btc_v2.toml`, `research/hypotheses/M_riskband_v2.md`).
+
+**What changed: the score's inputs only.**
+* It uses Coin Metrics' free BTC history from 2010 (USD price, MVRV Z-score, Puell multiple), with a one-day lag.
+* The five components are equally weighted.
+* It tracks the owner's on-chain risk chart better: correlation 0.95 against v1's 0.90. Jan 2017 reads 0.62 against v1's
+  0.89 (chart ~0.35).
+
+**Results:**
+* **Each cycle started at its low:** it beat plain DCA in all three, roughly tied holding in 2015–18 (+1,103 % against
+  +1,139 %) and beat it in 2018–22, with drawdowns 13–52 points smaller.
+* **Run continuously from 2015:** it failed. +1,759 % against DCA's +12,776 %, because the weekly base is fixed at 1 % of
+  the *starting* account and can't redeploy a much larger account after a scale-out.
+* **Post-hoc fixes:** a base of 1 % of the current account, or all-in by 0.5 in every cycle, get close to DCA or beat it.
+  They were designed after seeing all the data, so only forward (paper) testing can validate them.
+
+**v3, frozen 2026-12-14** (`riskband_crypto_btc_v3.toml`, `research/hypotheses/M_riskband_v3.md`).
+* **What it is:** v2's score with sizing that scales. The weekly base is 1 % of the current account, and everything is
+  in by 0.5 in every cycle.
+* **How it's tested:** forward only. The first decision is Sunday 2026-12-20, judged against plain DCA and holding
+  started the same day. `tests/test_riskband.py::FrozenV3Test` fails if its config or strategy code changes.
+* **In-sample, for reference only:** it beat DCA from 2017 and 2019 and in cycles 2 and 3, but lost to DCA in
+  2015–18 and from 2015 (it bought into the 2018 crash quickly).
+
+Not promoted; `quant riskband` prints the current score and band.
 
 ## Known simplifications
 

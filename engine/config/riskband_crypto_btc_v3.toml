@@ -1,0 +1,57 @@
+# Strategy M v3 (frozen): macro risk-band DCA. A 0-1 risk score from price alone (log-regression residual, SMA50/SMA350, Mayer
+# multiple; expanding windows only), weekly buys scaled up in low bands, tranche sales in high bands, a FIFO tax guard.
+# Spec and protocol: research/hypotheses/M_riskband_dca.md. BTC: primary test.
+# mode = "plain_dca" / "lump_sum" run the benchmarks through the same engine (python -m quant riskband compares all three).
+
+[run]
+name = "M_riskband_v3_btc"
+universe = "universe_crypto_btc.toml"
+data_dir = "../../data/crypto_inr"
+start = "2015-01-14"          # cycle-1 low; the score warms up on Coin Metrics history from 2010
+initial_capital = "1000000"
+fill = "next_open"            # Sunday-close decision, Monday-open fill
+seed = 0
+benchmark = "BTC"
+sleeves = ["M_riskband"]
+
+[strategy.riskband]
+mode = "riskband"
+genesis = "2009-01-03"
+base_frac = 0.01              # weekly base buy = 1 % of the starting account
+# v3, FROZEN 2026-12-14 (research/hypotheses/M_riskband_v3.md; tests/test_riskband.py locks it): v2's score
+# (Coin Metrics USD price from 2010 + MVRV-Z + Puell, one-day lag, equal weights) with sizing that scales:
+# the weekly base is 1 % of the current account, and all cash goes in by the time the score reaches 0.5 in every
+# cycle. Validated only by forward (paper) testing from 2026-12-14. Do not edit: write v4 instead.
+source = "coinmetrics"
+onchain_file = "onchain/BTC_coinmetrics.csv"
+w_reg = 0.2
+w_ma = 0.2
+w_mayer = 0.2
+w_mvrv = 0.2
+w_puell = 0.2
+base_ref = "nav"
+deploy_by_half = "every"
+
+[tax]
+regime = "crypto_in"
+
+[sizing]
+max_gross_leverage = 1.0
+allow_short = false
+
+[costs]
+schedule = "crypto_spot"
+default_half_spread_bps = "20"
+impact_coeff = 0.7
+taker_fee_rate = "0.002"      # typical Indian-venue spot taker fee; verify against yours
+gst_rate = "0.18"             # GST on the exchange fee
+tds_sell_rate = "0.01"        # 1 % TDS on every sell (Section 194S) from 2022-07-01
+tds_effective_from = "2022-07-01"
+tds_treatment = "receivable"  # tax prepayment, credited back after the financial year; "cost" to treat as lost
+tds_refund_month = 10
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"
+cash_rate_annual = "0"
+
+[risk]
+enabled = false               # the strategy keeps its own cash reserve; owner's M3 limits still to be set for it
