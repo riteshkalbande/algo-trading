@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/heartbeat.json",
+  "title": "Heartbeat",
+  "description": "hb:{service} key, rewritten every second with a short TTL. A missing key means the service is down.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "service", "ts", "pid"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "service": { "type": "string" },
+    "ts": { "type": "string", "format": "date-time" },
+    "pid": { "type": "integer" },
+    "loop_lag_ms": { "type": "number" },
+    "last_event_id": { "type": ["string", "null"] }
+  }
+}

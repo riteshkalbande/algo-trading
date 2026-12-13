@@ -1,0 +1,11 @@
+# Paper trading against the simulated venue: no broker account needed. Market-on-open / market-on-close orders
+# settle against the next session's bar with the backtest's own cost model, so this is a live-time forward test
+# of the full pipeline (bus, gateway, OMS, gate, watchdog, reconciliation, ledger, parity).
+# Useful where Interactive Brokers does not fit, e.g. the INR crypto venue the crypto configs model.
+
+[paper]
+strategy_config = "C:/algo-trading/engine/config/trend_us_etf.toml"
+state_dir = "C:/algo-paper/us_etf_sim"
+data_dir = "C:/algo-paper/data/yahoo"
+broker = "sim"
+initial_capital = "100000"   # placeholder: put your paper allocation in your untracked copy

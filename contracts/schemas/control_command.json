@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/control_command.json",
+  "title": "ControlCommand",
+  "description": "ctl.system: operator and watchdog commands. HALT_NEW rejects risk-increasing orders; HALT_ALL also cancels every working order. RESUME needs a written reason and clears operator halts, breaker halts and watchdog halts (not reconciliation halts, which clear only when positions agree).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "cmd_id", "action", "actor", "ts"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "cmd_id": { "type": "string" },
+    "action": { "enum": ["HALT_NEW", "HALT_ALL", "RESUME", "STRATEGY_DISABLE", "STRATEGY_ENABLE", "SNAPSHOT_REQUEST"] },
+    "actor": { "type": "string" },
+    "reason": { "type": ["string", "null"] },
+    "strategy_id": { "type": ["string", "null"] },
+    "ts": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,69 @@
+{
+ "name": "14_watchdog",
+ "description": "The engine holds a lease and stops beating: after the timeout new risk halts and working orders are cancelled.",
+ "steps": [
+  {
+   "do": "engine_lease"
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "engine_beat"
+  },
+  {
+   "do": "step",
+   "n": 2
+  },
+  {
+   "do": "expect_halts",
+   "halts": []
+  },
+  {
+   "do": "advance",
+   "seconds": 10
+  },
+  {
+   "do": "step",
+   "n": 2
+  },
+  {
+   "do": "expect_halts",
+   "halts": [
+    "watchdog"
+   ]
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "CANCELED"
+  },
+  {
+   "do": "control",
+   "action": "RESUME",
+   "reason": "engine restarted"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect_halts",
+   "halts": []
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

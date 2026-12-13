@@ -1,0 +1,30 @@
+{
+ "name": "18_gate_reject",
+ "description": "The independent gate rejects a symbol outside the whitelist; nothing reaches the venue.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {
+    "symbol": "XYZ"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "REJECTED",
+   "reason_contains": "NOT_WHITELISTED"
+  },
+  {
+   "do": "expect_venue",
+   "orders": 0
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

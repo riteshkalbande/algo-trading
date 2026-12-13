@@ -1,0 +1,70 @@
+{
+ "name": "10_rate_limited",
+ "description": "Two 429s with Retry-After 2 s: nothing is lost or duplicated; every order goes once the bucket allows.",
+ "steps": [
+  {
+   "do": "fault",
+   "set": {
+    "rate_limit_calls": 2,
+    "retry_after": 2.0
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {
+    "symbol": "SPY"
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o2",
+   "cmd": {
+    "symbol": "TLT"
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o3",
+   "cmd": {
+    "symbol": "GLD"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "PENDING_NEW"
+  },
+  {
+   "do": "step",
+   "n": 8
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "expect",
+   "order": "o2",
+   "state": "ACKED"
+  },
+  {
+   "do": "expect",
+   "order": "o3",
+   "state": "ACKED"
+  },
+  {
+   "do": "expect_venue",
+   "orders": 3,
+   "place_calls_max": 3
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

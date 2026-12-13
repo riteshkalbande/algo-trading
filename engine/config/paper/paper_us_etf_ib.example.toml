@@ -1,0 +1,39 @@
+# Paper trading (Milestone 3): Strategy A on US ETFs through an Interactive Brokers PAPER account.
+# Copy this file OUTSIDE the repo (or to *.local.toml here, which git ignores), then fill in your own values.
+# The repo is public: your account id and paper capital never go in a committed file.
+#
+#   python -m quant paper init     --config C:/algo-paper/paper_us_etf.toml
+#   python -m quant paper gateway  --config C:/algo-paper/paper_us_etf.toml     (keep running; TWS paper logged in)
+#   python -m quant fetch-yahoo --universe config/universe_us_etf.toml --out C:/algo-paper/data/yahoo
+#   python -m quant paper decide   --config C:/algo-paper/paper_us_etf.toml     (after each US close + data refresh)
+#   python -m quant paper parity   --config C:/algo-paper/paper_us_etf.toml     (nightly)
+
+[paper]
+strategy_config = "C:/algo-trading/engine/config/trend_us_etf.toml"   # a checkout outside OneDrive
+state_dir = "C:/algo-paper/us_etf"        # ledger, bus, snapshots; refused if inside OneDrive
+data_dir = "C:/algo-paper/data/yahoo"     # where the daily refresh writes (overrides the config's data_dir)
+broker = "ib"
+ack_wait_s = 60
+snapshot_wait_s = 60
+
+[gateway]
+ack_timeout_s = 10          # no ack within this -> UNKNOWN -> reconciled
+reconcile_interval_s = 30
+watchdog_timeout_s = 5      # engine heartbeat lost for this long while its orders are in flight -> halt + cancel
+broker_msgs_per_s = 40      # IB allows 50 messages/s
+broker_burst = 10
+
+[ib]
+host = "127.0.0.1"
+port = 7497                 # 7497 = TWS paper, 4002 = IB Gateway paper. Live ports (7496, 4001) are refused.
+client_id = 17
+account = ""                # your paper account id (starts with DU); anything else is refused
+market_data_type = 3        # 3 = delayed if you have no live data subscription
+# Per-symbol contract overrides if a symbol needs a primary exchange or a different IB ticker:
+# [ib.contracts.SPY]
+# exchange = "SMART"
+
+# Optional: tighten (or, as the owner's explicit decision, loosen) the gateway's independent gate limits.
+# Defaults are the strategy config's [risk] values.
+# [limits]
+# max_order_notional = 0.20

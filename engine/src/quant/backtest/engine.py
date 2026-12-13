@@ -202,6 +202,7 @@ class BacktestEngine:
 
     def _on_close(self, ev: Event, is_last: bool) -> None:
         s = ev.session
+        self.broker.begin_close(s)  # no-op for the SimBroker; paper replays load the real account here
         if self.run_cfg.fill == "next_close":
             fills = self.broker.fill_pending("MARKET_ON_CLOSE", s, self._bars_today(s), ev.ts)
             self._day_traded += sum((f.qty * f.px for f in fills), ZERO)

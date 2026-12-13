@@ -1,0 +1,62 @@
+{
+ "name": "15_gateway_restart",
+ "description": "The gateway restarts between ack and fill: the OMS comes back from the ledger, the fill lands, a resent command is still one order.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "restart_gateway"
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "100",
+   "px": "100"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED"
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect_venue",
+   "orders": 1,
+   "place_calls_max": 1
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

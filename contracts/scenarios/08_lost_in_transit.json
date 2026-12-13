@@ -1,0 +1,46 @@
+{
+ "name": "08_lost_in_transit",
+ "description": "The order never reaches the venue: UNKNOWN -> reconciliation finds nothing -> REJECTED (NOT_AT_BROKER); retrying with the same id would be safe.",
+ "steps": [
+  {
+   "do": "fault",
+   "set": {
+    "lose_orders": 1
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "advance",
+   "seconds": 15
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "REJECTED",
+   "reason_contains": "NOT_AT_BROKER"
+  },
+  {
+   "do": "expect_venue",
+   "orders": 0
+  },
+  {
+   "do": "expect_positions",
+   "positions": {}
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

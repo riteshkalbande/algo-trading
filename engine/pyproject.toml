@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "quant-engine"
 version = "0.1.0"
-description = "Deterministic backtester, Strategy A (trend) and risk engine - Milestones 1-2"
+description = "Deterministic backtester, strategies, risk engine (M1-M2) and paper-trading runtime (M3)"
 requires-python = ">=3.12"
 # The M1 engine is standard-library only, on purpose: pure-Python + - * / sqrt is bit-identical on
 # every IEEE-754 machine, which is what makes the golden byte-identical test possible.
@@ -14,6 +14,8 @@ dependencies = []
 [project.optional-dependencies]
 db = ["psycopg[binary]>=3.2"]
 dev = ["pytest>=8"]
+ib = ["ib_async>=1.0"]      # Interactive Brokers paper adapter (quant.brokers.ib)
+redis = ["redis>=5"]        # Redis Streams bus (quant.runtime.bus.RedisBus); the default SQLite bus needs nothing
 
 [project.scripts]
 quant = "quant.cli:main"

@@ -1,0 +1,64 @@
+{
+ "name": "11_disconnect_loses_fill",
+ "description": "The socket drops and the fill event is lost: DEGRADED halt, reconnect with backoff, reconciliation recovers the fill.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "venue",
+   "action": "drop_connection"
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "100",
+   "px": "100"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect_halts",
+   "halts": [
+    "broker"
+   ]
+  },
+  {
+   "do": "step",
+   "n": 10
+  },
+  {
+   "do": "expect_halts",
+   "halts": []
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED",
+   "filled_qty": "100"
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

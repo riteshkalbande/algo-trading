@@ -1,0 +1,47 @@
+{
+ "name": "07_lost_ack",
+ "description": "The ack is lost: after the ack timeout the order is UNKNOWN; reconciliation finds it at the venue -> ACKED. No resend, no duplicate.",
+ "steps": [
+  {
+   "do": "fault",
+   "set": {
+    "drop_acks": 1
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "PENDING_NEW"
+  },
+  {
+   "do": "advance",
+   "seconds": 15
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "expect_venue",
+   "orders": 1,
+   "place_calls_max": 1
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "name": "01_fill",
+ "description": "NEW -> ACKED -> FILLED; positions follow the fill.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "100",
+   "px": "100.5"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED",
+   "filled_qty": "100"
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

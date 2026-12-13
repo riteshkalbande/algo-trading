@@ -82,6 +82,10 @@ class SimBroker:
             self.cash += amount
             self.totals["dividends"] += amount
 
+    def begin_close(self, session: dt.date) -> None:
+        """Called at the start of each session close. The backtest needs nothing here; the paper runtime's
+        ReplayBroker loads the paper account's actual cash and positions (quant.runtime.paper)."""
+
     # -- orders ------------------------------------------------------------------------------
     def submit(self, order: Order) -> None:
         if order.qty <= 0:

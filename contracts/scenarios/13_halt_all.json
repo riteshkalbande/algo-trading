@@ -1,0 +1,71 @@
+{
+ "name": "13_halt_all",
+ "description": "HALT_ALL halts and cancels every working order; positions are kept.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "command",
+   "alias": "o2",
+   "cmd": {
+    "symbol": "TLT"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o2",
+   "qty": "100",
+   "px": "90"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "control",
+   "action": "HALT_ALL",
+   "reason": "drill"
+  },
+  {
+   "do": "step",
+   "n": 2
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "CANCELED"
+  },
+  {
+   "do": "expect",
+   "order": "o2",
+   "state": "FILLED"
+  },
+  {
+   "do": "expect_venue",
+   "open": 0
+  },
+  {
+   "do": "expect_halts",
+   "halts": [
+    "operator"
+   ]
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "TLT": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

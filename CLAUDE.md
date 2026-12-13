@@ -12,7 +12,11 @@ Nothing is promoted. Crypto research (2026-12-13): Strategy A presets `baseline`
 (`strategies/trend/presets.py`, compared with `quant compare`); BTC per-symbol cap 40 % (owner's decision). Strategy H (daily/weekly/monthly expected moves traded only past
 a cost + tax hurdle, `strategies/horizon/`, Indian after-tax ledger `backtest/tax.py`) failed its pre-registered test
 (`research/hypotheses/H_horizon_hurdle.md`). Strategy M (BTC risk-band DCA, `strategies/riskband/`, `quant riskband`)
-lost to plain DCA after tax (`research/hypotheses/M_riskband_dca.md`); v2 (Coin Metrics on-chain score, `riskband_crypto_btc_v2.toml`) beat DCA per cycle but failed over the whole period (`M_riskband_v2.md`). v3 is **frozen** (2026-12-14) for a forward test only (`M_riskband_v3.md`, weekly `research/scripts/riskband_forward.py`): never edit its config or `strategies/riskband/strategy.py` in a way that changes `FrozenV3Test`'s hashes; write v4 instead. M3–M5 not started; next is M3.
+lost to plain DCA after tax (`research/hypotheses/M_riskband_dca.md`); v2 (Coin Metrics on-chain score, `riskband_crypto_btc_v2.toml`) beat DCA per cycle but failed over the whole period (`M_riskband_v2.md`). v3 is **frozen** (2026-12-14) for a forward test only (`M_riskband_v3.md`, weekly `research/scripts/riskband_forward.py`): never edit its config or `strategies/riskband/strategy.py` in a way that changes `FrozenV3Test`'s hashes; write v4 instead. M3 built (2026-12-14, branch `m3-paper-trading`): Python OMS + ledger, gateway (independent gate,
+rate limiter, reconciler, watchdog, halts), SQLite/Redis bus, simulated venue, IB paper adapter, paper runner that
+replays the unchanged backtest engine against the real account, nightly parity, 20 conformance scenarios, chaos tests.
+Its exit criterion of 2+ weeks continuous paper trading is the owner's run (README "Milestone 3"); the IB adapter is
+untested against a real TWS session. Which strategy to paper-trade is still the owner's call. M4–M5 not started.
 
 ## Hard rules
 
@@ -25,12 +29,18 @@ lost to plain DCA after tax (`research/hypotheses/M_riskband_dca.md`); v2 (Coin 
   vendor data isn't ours to redistribute, and the fetch commands rebuild it. The repo is public.
 - No secrets or personal details in the repo. The compose file's DB password is a local-only dev default overridable via
   `ALGO_DB_PASSWORD`; real credentials go in an untracked `.env`.
-- Don't run the live system from the OneDrive folder (blueprint §5.6).
+- Don't run the live system from the OneDrive folder (blueprint §5.6). The paper runner refuses a state folder inside it.
+- Paper configs with account ids or capital live outside the repo (or as git-ignored `engine/config/paper/*.local.toml`).
+  `brokers/ib.py`'s paper guard (ports 7497/4002 only, `DU` accounts only) must never be loosened.
+- Paper decisions must stay byte-identical to the backtest: the strategy code is shared, only the broker is swapped
+  (`ReplayBroker`). `tests/test_paper.py` (shadow backtest, parity) and `tests/test_chaos.py` guard this; keep them passing.
+- The order state machine is `contracts/oms_transitions.json` and `contracts/scenarios/`: change the contract and the
+  scenarios together, never the OMS alone (the Node port runs the same files).
 
 ## Determinism (what keeps results byte-identical across machines)
 
 - The engine uses **only the Python standard library** (3.12+). Don't add numpy/pandas to the results path; optional
-  extras (`db`, `dev`) must stay optional.
+  extras (`db`, `dev`, `ib`, `redis`) must stay optional (imported lazily, only when configured).
 - Results-path float math is limited to `+ - * / sqrt`; `pow` appears only in CAGR, rounded to 8 dp. Money is `Decimal`,
   quantised to 6 dp with ROUND_HALF_EVEN. Hash with `quant.core.hashing` (canonical JSON).
 - No wall-clock time, randomness without the manifest seed, or dict/set ordering in anything that's hashed.
@@ -60,7 +70,7 @@ lost to plain DCA after tax (`research/hypotheses/M_riskband_dca.md`); v2 (Coin 
 
 ```powershell
 $env:PYTHONPATH = "src"
-python -m unittest discover -s tests -t .          # 154 tests, ~65 s; run before every commit
+python -m unittest discover -s tests -t .          # 187 tests, ~90 s; run before every commit
 python -m quant backtest --config config/trend_us_etf.toml   # also trend_nse_etf.toml, trend_crypto_inr.toml
 python -m quant backtest --config config/trend_us_etf.toml --cost-multiplier 2
 python -m quant backtest --config config/statarb_us_etf.toml        # Strategy B; also portfolio_us_etf.toml (A+B)
@@ -72,6 +82,8 @@ python -m quant fetch-coinmetrics   # BTC on-chain history for Strategy M v2/v3 
 python -m quant riskband --config config/riskband_crypto_btc_v3.toml   # frozen v3: today's call
 python ../research/scripts/riskband_forward.py     # weekly after Sunday's close + data refresh: v3 forward-test log
 python -m quant calibrate --config X --preset v2_fast --train-end D --out config/calibration/Y.json
+python -m quant paper conformance                 # M3: 20 OMS scenarios against the simulated venue
+python -m quant paper decide --config C:/algo-paper/<x>.toml   # also init, gateway, status, halt, resume, parity, verify-ledger
 ```
 
 A preset changes the rule set, so it needs its own calibration: `load_config` refuses a calibration file without
@@ -87,7 +99,9 @@ loader, Yahoo fetch, Coin Metrics fetch, repair), `features`, `strategies/trend`
 engine off), `strategies/riskband` (Strategy M, exact `Forecast.target_qty`), `strategies/statarb` (pairs, Engle-Granger null table
 fixture), `regime` (detector, HMM), `portfolio` (sizing, covariance, allocator), `risk` (limits, breakers, constrain,
 gate), `validation` (stats, cv, promote), `execution` (cost schedules
-us_equity / nse_equity_delivery / crypto_spot, SimBroker with TDS receivable), `backtest` (+ `compare.py`, `tax.py`), `persistence/pg.py`. Research
+us_equity / nse_equity_delivery / crypto_spot, SimBroker with TDS receivable), `backtest` (+ `compare.py`, `tax.py`), `persistence/pg.py`, and M3's `oms` (states, ledger, order manager, rate limiter,
+reconcile), `brokers` (adapter base, `sim.py` venue with fault injection, `ib.py`) and `runtime` (bus, gateway, paper
+runner, parity, conformance scenarios, `quant paper` CLI). Research
 scripts (event studies, variant and volatility experiments) are in `research/scripts/`; their outputs stay uncommitted.
 Market and run settings live in `engine/config/*.toml`; contracts shared with the future Node gateway are in
-`contracts/schemas/`.
+`contracts/schemas/`, `contracts/oms_transitions.json` and `contracts/scenarios/`.

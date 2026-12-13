@@ -1,0 +1,25 @@
+{
+  "$comment": "Order state machine (blueprint section 2.4). Single source of truth: the Python OMS (quant.oms.states) loads this file and the Node OMS will too. A transition not listed here raises STATE_ANOMALY and halts the symbol.",
+  "schema_version": 1,
+  "initial": "PENDING_NEW",
+  "terminal": ["FILLED", "CANCELED", "REJECTED", "EXPIRED"],
+  "transitions": {
+    "PENDING_NEW": ["REJECTED", "ACKED", "UNKNOWN"],
+    "UNKNOWN": ["ACKED", "REJECTED"],
+    "ACKED": ["PARTIALLY_FILLED", "FILLED", "PENDING_REPLACE", "PENDING_CANCEL", "EXPIRED"],
+    "PARTIALLY_FILLED": ["PARTIALLY_FILLED", "FILLED", "PENDING_REPLACE", "PENDING_CANCEL", "EXPIRED"],
+    "PENDING_REPLACE": ["ACKED", "PARTIALLY_FILLED", "FILLED"],
+    "PENDING_CANCEL": ["CANCELED", "FILLED", "PENDING_CANCEL", "ACKED", "PARTIALLY_FILLED"],
+    "FILLED": [],
+    "CANCELED": [],
+    "REJECTED": [],
+    "EXPIRED": []
+  },
+  "rules": [
+    "A fill that arrives while the order is PENDING_NEW or UNKNOWN is an implicit ack: ACKED is recorded first, then the fill.",
+    "Additions to the blueprint diagram, all observed at real brokers: PARTIALLY_FILLED -> EXPIRED (DAY remainder), PENDING_REPLACE -> FILLED (fill raced the replace), PENDING_CANCEL -> PENDING_CANCEL (partial fill while the cancel is in flight), PENDING_CANCEL -> ACKED / PARTIALLY_FILLED (cancel rejected, e.g. too late).",
+    "A broker cancel the OMS did not ask for (no PENDING_CANCEL) is an expiry: the venue ended the order (OPG/DAY time in force).",
+    "A fill on a terminal order is booked (positions follow fills) and raises STATE_ANOMALY.",
+    "Fills are keyed by exec_id; a repeated exec_id is ignored. Commands are keyed by client_order_id; a repeated id returns the existing order."
+  ]
+}

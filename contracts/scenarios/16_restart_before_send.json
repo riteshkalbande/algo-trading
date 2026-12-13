@@ -1,0 +1,47 @@
+{
+ "name": "16_restart_before_send",
+ "description": "The gateway dies with an accepted order still queued (rate limited): after restart it is sent exactly once.",
+ "steps": [
+  {
+   "do": "fault",
+   "set": {
+    "rate_limit_calls": 1,
+    "retry_after": 100.0
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "PENDING_NEW"
+  },
+  {
+   "do": "restart_gateway"
+  },
+  {
+   "do": "step",
+   "n": 2
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "expect_venue",
+   "orders": 1,
+   "place_calls_max": 1
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "name": "05_cancel",
+ "description": "Engine cancel: ACKED -> PENDING_CANCEL -> CANCELED.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {
+    "type": "CANCEL"
+   }
+  },
+  {
+   "do": "step",
+   "n": 2
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "CANCELED"
+  },
+  {
+   "do": "expect_venue",
+   "open": 0
+  },
+  {
+   "do": "expect_positions",
+   "positions": {}
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

@@ -11,3 +11,5 @@ engine/results/
 __pycache__/
 *.pyc
 *.egg-info/
+# Paper-trading configs with personal values (account ids, capital)
+engine/config/paper/*.local.toml

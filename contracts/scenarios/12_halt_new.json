@@ -1,0 +1,118 @@
+{
+ "name": "12_halt_new",
+ "description": "HALT_NEW blocks new risk but lets risk-reducing orders through; RESUME needs a reason.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "100",
+   "px": "100"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "control",
+   "action": "HALT_NEW",
+   "reason": "test"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect_halts",
+   "halts": [
+    "operator"
+   ]
+  },
+  {
+   "do": "command",
+   "alias": "o2",
+   "cmd": {
+    "qty": "10"
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o3",
+   "cmd": {
+    "side": "SELL",
+    "qty": "50"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o2",
+   "state": "REJECTED",
+   "reason_contains": "HALTED"
+  },
+  {
+   "do": "expect",
+   "order": "o3",
+   "state": "ACKED"
+  },
+  {
+   "do": "control",
+   "action": "RESUME",
+   "reason": null
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect_halts",
+   "halts": [
+    "operator"
+   ]
+  },
+  {
+   "do": "control",
+   "action": "RESUME",
+   "reason": "reviewed"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect_halts",
+   "halts": []
+  },
+  {
+   "do": "command",
+   "alias": "o4",
+   "cmd": {
+    "qty": "10"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o4",
+   "state": "ACKED"
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

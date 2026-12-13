@@ -1,0 +1,69 @@
+{
+ "name": "17_duplicate_bus",
+ "description": "Every bus message is published twice (at-least-once delivery): no duplicate orders or cancels.",
+ "duplicate_bus": true,
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "command",
+   "alias": "o2",
+   "cmd": {
+    "symbol": "TLT"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "100",
+   "px": "100"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "command",
+   "alias": "o2",
+   "cmd": {
+    "type": "CANCEL"
+   }
+  },
+  {
+   "do": "step",
+   "n": 2
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED"
+  },
+  {
+   "do": "expect",
+   "order": "o2",
+   "state": "CANCELED"
+  },
+  {
+   "do": "expect_venue",
+   "orders": 2,
+   "place_calls_max": 2
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

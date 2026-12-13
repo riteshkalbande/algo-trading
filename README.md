@@ -1,4 +1,4 @@
-# algo-trading — M1 deterministic backtester + Strategy A (trend); M2 risk engine, regime, Strategy B, validation; crypto trend presets
+# algo-trading — M1 deterministic backtester + Strategy A (trend); M2 risk engine, regime, Strategy B, validation; crypto trend presets; M3 paper-trading runtime
 
 Blueprint: [ARCHITECTURE_AND_STRATEGIES.md](ARCHITECTURE_AND_STRATEGIES.md). M1 choices: **15 % vol target**, CSV loader +
 optional free Yahoo fetch, Postgres/Timescale via docker-compose (file results by default), and three markets, each a
@@ -10,13 +10,18 @@ optional free Yahoo fetch, Postgres/Timescale via docker-compose (file results b
 | NSE cash ETFs (INR) | `trend_nse_etf.toml` | 11 ETFs | long-only (no overnight cash shorts), ≤ 1×, STT/stamp/exchange/SEBI/GST/DP, next-close fills |
 | Crypto, Indian venue (INR) | `trend_crypto_inr.toml` | 8 coins vs INR | spot long-only, ≤ 1×, 0.2 % taker + GST, 1 % TDS on sells from 2022-07-01, 24×7 / 365-day year |
 
-Backtest only. Nothing here connects to a broker or places orders.
+Milestone 3 adds a paper-trading runtime (below). It connects only to a simulated venue or an Interactive Brokers
+**paper** account: the adapter refuses live ports and live account ids. Nothing here places real trades.
 
 ## Layout
 
 ```
-contracts/schemas/     Bar, OrderCommand, OrderEvent, Fill, Decision, BacktestRun, RiskLimits (JSON Schema, decimals as strings)
-infra/                 docker-compose.yml (Timescale pg16, 127.0.0.1:55432) + migrations 0001-0003
+contracts/schemas/     Bar, OrderCommand, OrderEvent, Fill, Decision, BacktestRun, RiskLimits, RiskEvent, ControlCommand,
+                       AccountSnapshot, Heartbeat (JSON Schema, decimals as strings)
+contracts/oms_transitions.json   the order state machine (shared with the future Node OMS)
+contracts/scenarios/   20 OMS conformance scenarios (the Node OMS must pass the same files)
+infra/                 docker-compose.yml (Timescale pg16, 127.0.0.1:55432; optional Redis 7, profile "bus") +
+                       migrations 0001-0003; windows/register_paper_tasks.ps1 (scheduled tasks; you run it)
 engine/src/quant/
   core/                SimClock, event queue, PointInTimeView (raises on look-ahead), Decimal money, canonical hashing,
                        detmath.py (exp / log / normal CDF and quantile without libm, so results match across machines)
@@ -47,11 +52,17 @@ engine/src/quant/
                        compare.py (latest signals of the three presets side by side, with their backtests),
                        tax.py (Indian after-tax ledger: FIFO lots, crypto / NSE / foreign rules, FY settlement)
   persistence/pg.py    migrate / load snapshot / register run (optional psycopg)
-engine/config/         universe + run configs (TOML)
-engine/tests/          154 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
+  oms/ (M3)            states.py (transition table), ledger.py (append-only hash-chained JSONL), oms.py (order manager:
+                       idempotent, rebuilt from the ledger), ratelimit.py (token bucket + priority queue), reconcile.py
+  brokers/ (M3)        base.py (adapter interface), sim.py (simulated venue with fault injection), ib.py (IB, paper only)
+  runtime/ (M3)        bus.py (SQLite / Redis Streams), gateway.py, paper.py (runner, replay broker), parity.py,
+                       feed.py, scenarios.py (conformance runner), cli_paper.py (`quant paper ...`)
+engine/config/         universe + run configs (TOML); paper/*.example.toml (copy outside the repo and fill in)
+engine/tests/          187 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
                        risk engine (Ledoit-Wolf vs the paper's formula, breakers, gate, 5 000-scenario property test),
                        regime (HMM look-ahead exit test), Strategy B, validation statistics, two-sleeve engine,
-                       trend presets and compare
+                       trend presets and compare; M3: OMS, ledger, bus, conformance scenarios, paper loop, parity,
+                       shadow backtest, chaos tests, IB adapter against a fake IB session
 research/              hypotheses/ (written before testing), promotion/ (one report per strategy and market),
                        scripts/ (event studies and variant / volatility experiments; outputs are not committed)
 data/                  CSV data (synthetic/ generated; yahoo/, yahoo_us_wide/, nse/, crypto_inr/ when fetched)
@@ -86,6 +97,8 @@ python -m quant riskband --config config/riskband_crypto_btc.toml # Strategy M: 
                                                                  # vs lump sum (also riskband_crypto_eth; --base-fracs)
 python -m quant backtest --config config/trend_crypto_btc.toml --preset v3_breakout   # needs a matching calibration
 python -m quant validate --config config/trend_us_etf.toml        # promotion report (about 12 backtests)
+python -m quant paper conformance                                 # M3: the 20 OMS scenarios against the simulated venue
+python -m quant paper init|gateway|decide|status|halt|resume|parity|verify-ledger --config C:/algo-paper/<paper>.toml
 ```
 
 Database (optional): `docker compose -f infra/docker-compose.yml up -d`, `pip install -e .[db]`, then
@@ -437,6 +450,95 @@ cycle, all cash is invested by the time the score reaches 0.5 (`deploy_by_half =
   2015–18 and from 2015 (it bought into the 2018 crash quickly).
 
 Not promoted; `quant riskband` prints the current score and band.
+
+## Milestone 3 — risk-guarded paper trading (built 2026-12-14)
+
+Owner's choices: broker = **Interactive Brokers paper account**; the order state machine **in Python first** (the Node
+gateway ports it later against the same contracts and scenario files); risk limits in each config's `[risk]` table;
+hosting = the owner's own PC, run from a folder outside OneDrive.
+
+```
+  quant paper decide (after each close)                         quant paper gateway (always running)
+  bars -> backtest engine replayed from the paper start   cmd.orders   schema check -> independent gate -> rate limiter -> broker
+          (unchanged strategy, sizing, risk, breakers)   ---------->   OMS state machine, ledger, reconciler,      (sim | IB paper)
+          ReplayBroker loads the real account each close <----------   watchdog, halts
+                                                        evt.orders / evt.account / evt.risk     ctl.system <- paper halt/resume
+  bus: a SQLite file in the state folder (Redis Streams optional: `redis_url`)
+```
+
+* **Same code as the backtest.** Each daily decision replays the backtest engine from the paper start with a
+  `ReplayBroker` that loads the paper account's actual cash and positions at every paper session's close. Strategy,
+  sizing, vol control, breakers, constraints and the engine's own gate are untouched; only the broker is swapped. Against
+  the simulated venue (which charges the backtest's cost model) paper decisions are **byte-identical to a plain backtest**
+  started the same day (`test_paper_matches_shadow_backtest`).
+* **Nightly parity** (`quant paper parity`): every decision is replayed in a fresh engine on its own content-addressed
+  data snapshot and account row and must reproduce the recorded decision byte for byte (whole record and order ids).
+  `--revisions` also replays on today's data to list how vendor revisions would have changed past decisions.
+* **OMS** (`contracts/oms_transitions.json`): PENDING_NEW -> ACKED -> PARTIALLY_FILLED -> FILLED, cancels, replaces,
+  UNKNOWN on ack timeout, expiry. Additions to the blueprint diagram, all real broker behaviour: PARTIALLY_FILLED ->
+  EXPIRED, PENDING_REPLACE -> FILLED, fills while a cancel is in flight, cancel rejects. Deterministic client_order_ids;
+  fills deduplicated by exec_id; an illegal transition is a P1 anomaly that halts the symbol. Every transition is fsynced
+  to a hash-chained ledger before the bus message is acked, and the OMS rebuilds itself from the ledger on restart.
+* **Gateway** (the only process with a broker connection): validates every command against its schema, re-checks it
+  with the independent gate (price, NAV and positions from the broker, not the engine), sends cancels > risk-reducing >
+  replaces > new behind a token bucket that honours Retry-After, reconnects with jittered backoff, reconciles open
+  orders, executions and positions every 30 s and after any doubt, and halts a mismatched symbol (everything if more
+  than one). Halts: operator (`paper halt [--all]`), breaker (an engine hard breaker; manual re-arm), watchdog, broker,
+  reconcile. `paper resume --reason ...` clears the first three; a broker halt clears on reconnect, a reconcile halt once
+  the broker and the ledger agree again.
+* **Watchdog.** While the engine has orders in flight it holds a lease and beats `hb:engine` from its wait loop. If the
+  beat stops for 5 s the gateway halts new risk and cancels every working order (positions are kept). After
+  `paper resume`, `paper decide --retry r1` resends the same decision under new order ids.
+* **Freshness.** A daily order is accepted only while its decision's bar is still the newest data (before the next
+  session's close), the backtest's own rule; quotes, when the broker has them, add the spread check.
+
+### Exit criteria
+
+| Criterion | Status |
+|---|---|
+| OMS conformance scenarios against the simulated venue (`quant paper conformance`) | 20/20 pass; the Node OMS runs the same files when it exists |
+| Chaos: engine killed mid-order, gateway killed, broker connection dropped (fill events lost), every bus message duplicated, acks delayed past the timeout, 429s | all pass (`tests/test_chaos.py`): every run ends reconciled, with no duplicate orders, parity 100 % and **exactly the clean run's positions and cash** |
+| Nightly parity 100 % identical to the shadow backtest | built; passes on synthetic paper runs; on a real paper account it is checked night by night |
+| 2+ weeks of continuous paper trading with zero unreconciled mismatches | **not started**: needs the IB paper session (or the sim venue) running daily on your PC |
+
+### Running it (Windows PowerShell)
+
+1. Put a copy of the repo outside OneDrive, e.g. `C:\algo-trading`, with a venv there (`pip install -e engine[ib]` for
+   the IB adapter). The paper commands refuse a state folder inside OneDrive.
+2. Copy `engine/config/paper/paper_us_etf_ib.example.toml` to e.g. `C:\algo-paper\paper_us_etf.toml` (never into the
+   repo) and set `[ib] account` to your **DU...** paper account id (the account's own cash is the capital). In TWS
+   (paper login): Global Configuration -> API -> Settings: enable ActiveX and socket clients, port 7497, untick
+   "Read-Only API", trusted IP 127.0.0.1.
+3. `python -m quant fetch-yahoo --universe config/universe_us_etf.toml --out C:/algo-paper/data/yahoo`
+4. `python -m quant paper init --config C:/algo-paper/paper_us_etf.toml`
+5. Start the gateway and leave it running: `python -m quant paper gateway --config ...`. On its first connection it
+   records what the account already holds as the baseline; keep the account flat or holding only universe symbols.
+6. After each US close (08:00 IST works: the close is at 02:30 IST, the opening-auction cut-off at 19:58 IST): refresh the
+   data, run `paper decide`, and `paper parity` afterwards. `infra/windows/register_paper_tasks.ps1` registers the gateway
+   and both daily jobs as scheduled tasks (run it yourself; it changes your Task Scheduler).
+7. Day to day: `paper status`, `paper halt [--all] --reason ...`, `paper resume --reason ...`, `paper verify-ledger`.
+
+Without an IB account, `broker = "sim"` (`paper_sim.example.toml`) runs the same pipeline against the simulated venue,
+which settles at the next session's bar with the backtest's costs. That is also the way to paper-trade the INR crypto
+configs, which IB can't trade.
+
+**Not yet tested against a real TWS session.** The IB adapter is tested against a fake IB object (paper guard, order and
+event mapping, resends, rate errors, reconciliation queries). Its first real paper day is the real test: watch the first
+`decide` and the next morning's fills, and compare `paper status` with TWS. The Redis bus has no test against a server
+yet (the SQLite bus is the default). Which strategy to paper-trade is the owner's call: nothing passed promotion in M2.
+
+### Known M3 simplifications
+
+* Decisions are daily and orders are market-on-open (US) / market-on-close (NSE): the limit-chasing execution algorithm
+  (blueprint §2.4) isn't built, so paper orders use the order types the backtest assumes.
+* The gateway's fat-finger and ADV checks use the engine's reference values carried in the command (`risk_ref`); price,
+  NAV and positions come from the broker. The Node gateway should compute its own references from market data.
+* Weight-mode strategies (Strategy M riskband, H) carry no fat-finger reference, and their target sizes can exceed the
+  gate's per-symbol caps: paper-trading v3 needs an explicit `[limits]` decision first.
+* One strategy per paper account and state folder; the account may hold only that strategy's universe. A session with no
+  recorded account snapshot (PC off) is derived from the previous snapshot plus booked fills, and flagged.
+* The simulated venue ignores dividends, borrow and interest (the backtest charges them); IB books its own.
+* Kill-switch layers L1–L4, the dashboard, alert routing and Postgres ledger tables are Milestone 4.
 
 ## Known simplifications
 

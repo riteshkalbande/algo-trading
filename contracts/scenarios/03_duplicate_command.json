@@ -1,0 +1,59 @@
+{
+ "name": "03_duplicate_command",
+ "description": "The same client_order_id twice is one order (idempotent), even across steps.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect_venue",
+   "orders": 1,
+   "place_calls_max": 1
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "100",
+   "px": "100"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED"
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

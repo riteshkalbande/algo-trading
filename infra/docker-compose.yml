@@ -1,5 +1,7 @@
-# Milestone 1: research database only (Postgres 16 + TimescaleDB).
-# Redis, the Node gateway, the dashboard and Grafana arrive in M3/M4.
+# Milestone 1: research database (Postgres 16 + TimescaleDB).
+# Milestone 3: optional Redis 7 for the Redis Streams bus (profile "bus"; the default bus is a local SQLite file):
+#   docker compose -f infra/docker-compose.yml --profile bus up -d redis
+# The Node gateway, the dashboard and Grafana arrive later (M4).
 #
 #   docker compose -f infra/docker-compose.yml up -d
 #   python -m quant db migrate
@@ -26,5 +28,16 @@ services:
       timeout: 3s
       retries: 20
 
+  redis:
+    image: redis:7.4-alpine
+    profiles: ["bus"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports:
+      - "127.0.0.1:${ALGO_REDIS_PORT:-56379}:6379"
+    volumes:
+      - algo_redis:/data
+
 volumes:
   algo_pgdata:
+  algo_redis:

@@ -1,0 +1,70 @@
+{
+ "name": "19_replace",
+ "description": "A limit order is replaced (qty up), then fills at the new size.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {
+    "order_type": "LIMIT",
+    "tif": "DAY",
+    "limit": "99"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {
+    "type": "REPLACE",
+    "qty": "150",
+    "limit": "99.5",
+    "order_type": "LIMIT",
+    "tif": "DAY"
+   }
+  },
+  {
+   "do": "step",
+   "n": 2
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "150",
+   "px": "99.5"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED",
+   "filled_qty": "150"
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "150"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

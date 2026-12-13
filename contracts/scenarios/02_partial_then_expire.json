@@ -1,0 +1,56 @@
+{
+ "name": "02_partial_then_expire",
+ "description": "A partial fill, then the venue ends the order at its time in force: EXPIRED with the partial position kept.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "40",
+   "px": "100"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "PARTIALLY_FILLED",
+   "filled_qty": "40"
+  },
+  {
+   "do": "venue",
+   "action": "expire",
+   "order": "o1"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "EXPIRED",
+   "filled_qty": "40"
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "40"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

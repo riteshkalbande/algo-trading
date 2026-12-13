@@ -1,0 +1,64 @@
+{
+ "name": "06_fill_races_cancel",
+ "description": "The order fills while the cancel is held back (rate limit): PENDING_CANCEL -> FILLED, no position lost.",
+ "steps": [
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "fault",
+   "set": {
+    "rate_limit_calls": 1,
+    "retry_after": 3.0
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {
+    "type": "CANCEL"
+   }
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "PENDING_CANCEL"
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "100",
+   "px": "100"
+  },
+  {
+   "do": "step",
+   "n": 5
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED",
+   "filled_qty": "100"
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

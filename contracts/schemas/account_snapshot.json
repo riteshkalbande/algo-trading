@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/account_snapshot.json",
+  "title": "AccountSnapshot",
+  "description": "evt.account: broker cash and positions after a reconciliation pass. The engine decides only on a snapshot with reconciled = true.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "snapshot_id",
+    "ts",
+    "cash",
+    "positions",
+    "reconciled",
+    "halts"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "snapshot_id": {
+      "type": "string"
+    },
+    "request_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "cash": {
+      "$ref": "bar.json#/$defs/decimal"
+    },
+    "positions": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "bar.json#/$defs/decimal"
+      }
+    },
+    "working_orders": {
+      "type": "integer"
+    },
+    "working_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "client_order_ids of the working orders."
+    },
+    "reconciled": {
+      "type": "boolean"
+    },
+    "mismatches": {
+      "type": "object"
+    },
+    "halts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -2,23 +2,127 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://algo-trading.local/contracts/order_command.json",
   "title": "OrderCommand",
-  "description": "Python -> Node (cmd.orders). In M1 only the SimBroker consumes it. client_order_id is deterministic: retries reuse it.",
+  "description": "Python -> gateway (cmd.orders). client_order_id is deterministic: retries reuse it. risk_ref carries the engine's reference values for the gateway's fat-finger and ADV checks; the gateway takes price, NAV and positions from the broker, not from here.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "cmd_id", "client_order_id", "type", "symbol", "side", "qty", "order_type", "tif", "strategy_id", "decision_id", "reduce_only"],
+  "required": [
+    "schema_version",
+    "cmd_id",
+    "client_order_id",
+    "type",
+    "symbol",
+    "side",
+    "qty",
+    "order_type",
+    "tif",
+    "strategy_id",
+    "decision_id",
+    "reduce_only"
+  ],
   "properties": {
-    "schema_version": { "const": 1 },
-    "cmd_id": { "type": "string" },
-    "client_order_id": { "type": "string", "minLength": 16 },
-    "type": { "enum": ["NEW", "REPLACE", "CANCEL"] },
-    "symbol": { "type": "string" },
-    "side": { "enum": ["BUY", "SELL"] },
-    "qty": { "$ref": "bar.json#/$defs/decimal" },
-    "order_type": { "enum": ["MARKET_ON_OPEN", "MARKET_ON_CLOSE", "LIMIT", "MARKETABLE_LIMIT"] },
-    "limit": { "oneOf": [{ "$ref": "bar.json#/$defs/decimal" }, { "type": "null" }] },
-    "tif": { "enum": ["DAY", "GTC", "IOC", "OPG", "CLS"] },
-    "strategy_id": { "type": "string" },
-    "decision_id": { "type": "string" },
-    "reduce_only": { "type": "boolean" }
+    "schema_version": {
+      "const": 1
+    },
+    "cmd_id": {
+      "type": "string"
+    },
+    "client_order_id": {
+      "type": "string",
+      "minLength": 16
+    },
+    "type": {
+      "enum": [
+        "NEW",
+        "REPLACE",
+        "CANCEL"
+      ]
+    },
+    "symbol": {
+      "type": "string"
+    },
+    "side": {
+      "enum": [
+        "BUY",
+        "SELL"
+      ]
+    },
+    "qty": {
+      "$ref": "bar.json#/$defs/decimal"
+    },
+    "order_type": {
+      "enum": [
+        "MARKET_ON_OPEN",
+        "MARKET_ON_CLOSE",
+        "LIMIT",
+        "MARKETABLE_LIMIT"
+      ]
+    },
+    "limit": {
+      "oneOf": [
+        {
+          "$ref": "bar.json#/$defs/decimal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tif": {
+      "enum": [
+        "DAY",
+        "GTC",
+        "IOC",
+        "OPG",
+        "CLS"
+      ]
+    },
+    "strategy_id": {
+      "type": "string"
+    },
+    "decision_id": {
+      "type": "string"
+    },
+    "reduce_only": {
+      "type": "boolean"
+    },
+    "session": {
+      "type": "string",
+      "format": "date",
+      "description": "Session whose close produced the decision."
+    },
+    "risk_ref": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "price",
+        "as_of"
+      ],
+      "properties": {
+        "price": {
+          "$ref": "bar.json#/$defs/decimal"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time of the market data behind the decision (the bar close)."
+        },
+        "sigma_daily": {
+          "type": "number"
+        },
+        "adv": {
+          "type": "number"
+        },
+        "avg_position": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Normal vol-targeted position in units; null for weight-mode strategies (no fat-finger reference)."
+        }
+      }
+    }
   }
 }

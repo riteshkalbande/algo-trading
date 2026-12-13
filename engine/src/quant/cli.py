@@ -9,6 +9,7 @@
   fetch-yahoo   download free daily history for a universe (research-grade)
   fetch-coinmetrics  free daily BTC price + on-chain history (Coin Metrics community API, non-commercial licence)
   db migrate | db load | db save-run
+  paper         paper trading (Milestone 3): init, gateway, decide, status, halt, resume, parity, verify-ledger
 """
 
 from __future__ import annotations
@@ -369,6 +370,10 @@ def main(argv: list[str] | None = None) -> int:
     ds = dsub.add_parser("save-run")
     ds.add_argument("run_dir")
     d.set_defaults(fn=cmd_db)
+
+    from .runtime.cli_paper import add_parser as add_paper
+
+    add_paper(sub)
 
     a = p.parse_args(argv)
     return a.fn(a)

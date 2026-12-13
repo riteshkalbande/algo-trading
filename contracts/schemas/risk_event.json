@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://algo-trading.local/contracts/risk_event.json",
+  "title": "RiskEvent",
+  "description": "evt.risk: breaker trips, state anomalies, reconciliation results, watchdog and connection events. Written to the risk_events ledger by the gateway.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "kind", "severity", "ts", "detail"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "event_id": { "type": "string" },
+    "kind": { "enum": ["BREAKER_TRIP", "STATE_ANOMALY", "RECONCILE_MISMATCH", "RECONCILED", "WATCHDOG", "BROKER_DEGRADED", "BROKER_RESTORED", "RATE_LIMITED", "GATE_REJECT", "PARITY"] },
+    "severity": { "enum": ["P1", "P2", "P3"] },
+    "symbol": { "type": ["string", "null"] },
+    "ts": { "type": "string", "format": "date-time" },
+    "detail": { "type": "object" }
+  }
+}

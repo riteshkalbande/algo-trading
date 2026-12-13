@@ -1,0 +1,40 @@
+{
+ "name": "20_venue_reject",
+ "description": "The venue rejects the order: PENDING_NEW -> REJECTED.",
+ "steps": [
+  {
+   "do": "fault",
+   "set": {
+    "drop_acks": 1
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "venue",
+   "action": "reject",
+   "order": "o1",
+   "reason": "no permissions"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "REJECTED",
+   "reason_contains": "no permissions"
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

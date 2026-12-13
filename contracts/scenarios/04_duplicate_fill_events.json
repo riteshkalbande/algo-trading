@@ -1,0 +1,54 @@
+{
+ "name": "04_duplicate_fill_events",
+ "description": "The venue delivers every event twice: fills are deduped by exec_id.",
+ "steps": [
+  {
+   "do": "fault",
+   "set": {
+    "duplicate_events": true
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "60",
+   "px": "100"
+  },
+  {
+   "do": "venue",
+   "action": "fill",
+   "order": "o1",
+   "qty": "40",
+   "px": "101"
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "FILLED",
+   "filled_qty": "100"
+  },
+  {
+   "do": "expect_positions",
+   "positions": {
+    "SPY": "100"
+   }
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}

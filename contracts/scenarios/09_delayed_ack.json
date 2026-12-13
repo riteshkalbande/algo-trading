@@ -1,0 +1,38 @@
+{
+ "name": "09_delayed_ack",
+ "description": "Acks arrive three polls late (inside the timeout): the order waits in PENDING_NEW, then ACKED.",
+ "steps": [
+  {
+   "do": "fault",
+   "set": {
+    "ack_delay_polls": 3
+   }
+  },
+  {
+   "do": "command",
+   "alias": "o1",
+   "cmd": {}
+  },
+  {
+   "do": "step",
+   "n": 1
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "PENDING_NEW"
+  },
+  {
+   "do": "step",
+   "n": 3
+  },
+  {
+   "do": "expect",
+   "order": "o1",
+   "state": "ACKED"
+  },
+  {
+   "do": "expect_clean"
+  }
+ ]
+}
