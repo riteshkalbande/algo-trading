@@ -17,9 +17,10 @@ lost to plain DCA after tax (`research/hypotheses/M_riskband_dca.md`); v2 (Coin 
 ## Hard rules
 
 - **Never place real trades or connect to a live broker account.** Going live is the owner's action, not Claude's.
-- **Before starting M3** (paper trading), ask the owner for: capital / canary size and hosting. Don't guess these.
-  Already answered: broker = Interactive Brokers (paper account), OMS state machine in Python first, and the risk limits
-  now in each config's `[risk]` table.
+- **M3 (paper trading) inputs already answered:** broker = Interactive Brokers (paper account), OMS state machine in
+  Python first, the risk limits in each config's `[risk]` table, hosting = the owner's own PC (run from a folder outside
+  OneDrive), and the paper capital (kept out of this public repo). Still to ask before going live: the canary size.
+  Open point: how BTC would be traded for an Indian resident (the crypto configs model an INR venue, not IB).
 - **Never commit market data or results.** `data/*` (except `data/README.md`) and `engine/results/` are git-ignored:
   vendor data isn't ours to redistribute, and the fetch commands rebuild it. The repo is public.
 - No secrets or personal details in the repo. The compose file's DB password is a local-only dev default overridable via
@@ -67,7 +68,9 @@ python -m quant validate --config config/trend_us_etf.toml          # promotion 
 python -m quant compare --config config/trend_crypto_btc.toml       # baseline vs v2_fast vs v3_breakout signals
 python -m quant horizon --config config/horizon_crypto_btc.toml     # Strategy H calls vs hurdle (+ crypto_inr/nse_etf/us_etf)
 python -m quant riskband --config config/riskband_crypto_btc.toml   # Strategy M score + band DCA vs plain DCA vs lump sum
-python -m quant fetch-coinmetrics   # BTC on-chain history for Strategy M v2 (CC BY-NC: research only, never commit)
+python -m quant fetch-coinmetrics   # BTC on-chain history for Strategy M v2/v3 (CC BY-NC: research only, never commit)
+python -m quant riskband --config config/riskband_crypto_btc_v3.toml   # frozen v3: today's call
+python ../research/scripts/riskband_forward.py     # weekly after Sunday's close + data refresh: v3 forward-test log
 python -m quant calibrate --config X --preset v2_fast --train-end D --out config/calibration/Y.json
 ```
 
@@ -80,7 +83,7 @@ Fetching data, the optional Postgres setup and `reproduce` are in the README. Th
 ## Code layout
 
 `engine/src/quant/`: `core` (clock, events, point-in-time view, money, hashing), `data` (calendars XNYS/XNSE/24x7,
-loader, Yahoo fetch, repair), `features`, `strategies/trend` (+ `presets.py`), `strategies/horizon` (Strategy H, weight-mode `Forecast.target_weight`, risk
+loader, Yahoo fetch, Coin Metrics fetch, repair), `features`, `strategies/trend` (+ `presets.py`), `strategies/horizon` (Strategy H, weight-mode `Forecast.target_weight`, risk
 engine off), `strategies/riskband` (Strategy M, exact `Forecast.target_qty`), `strategies/statarb` (pairs, Engle-Granger null table
 fixture), `regime` (detector, HMM), `portfolio` (sizing, covariance, allocator), `risk` (limits, breakers, constrain,
 gate), `validation` (stats, cv, promote), `execution` (cost schedules

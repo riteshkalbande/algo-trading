@@ -1,7 +1,7 @@
 # Architecture & Strategies Blueprint
 ### Multi-Strategy Systematic Trading Platform — Python (quant/execution brain) · Node.js (gateway/broker middleware) · React (monitoring & kill-switch)
 
-> **Status:** Milestones 1 and 2 implemented (see README.md): deterministic backtester, Strategy A, risk engine, regime module, Strategy B, validation suite and promotion reports (`research/promotion/`), and Strategy A presets for crypto (baseline / v2_fast / v3_breakout, compared side by side with `quant compare`), Strategy H (horizon forecasts with a cost + tax hurdle; failed its pre-registered test) and Strategy M (BTC risk-band DCA; lost to plain DCA after tax). No strategy passed every §2.5 gate. M3–M5 not started.
+> **Status:** Milestones 1 and 2 implemented (see README.md): deterministic backtester, Strategy A, risk engine, regime module, Strategy B, validation suite and promotion reports (`research/promotion/`), and Strategy A presets for crypto (baseline / v2_fast / v3_breakout, compared side by side with `quant compare`), Strategy H (horizon forecasts with a cost + tax hurdle; failed its pre-registered test) and Strategy M (BTC risk-band DCA: v1 lost to plain DCA after tax, v2 with on-chain inputs beat DCA per cycle but not over the whole period, v3 frozen 2026-12-14 for a forward test). No strategy passed every §2.5 gate. M3–M5 not started.
 > **Date:** 2026-12-12
 > **Scope note:** This is an engineering blueprint, not investment advice. Return figures quoted below are *historical, literature-reported* ranges; they are gross of many real-world frictions and are not forecasts. Every strategy here can and will lose money in some regimes.
 
