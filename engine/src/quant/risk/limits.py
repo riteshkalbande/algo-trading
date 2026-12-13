@@ -11,7 +11,7 @@ where a range was given.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 UNKNOWN_SECTOR = "unknown"
@@ -33,6 +33,8 @@ class RiskLimits:
     max_gross: float = 1.5  # owner: 100% cash accounts, 150-200% margin -> 1.5 (cash markets set 1.0)
     max_net: float = 1.0  # blueprint default
     max_symbol_gross: float = 0.15  # owner: 10-15%
+    # Per-symbol overrides of max_symbol_gross, e.g. {"BTC": 0.40} (owner, 2026-12-13: BTC is the core crypto holding).
+    symbol_caps: dict = field(default_factory=dict)
     max_sector_gross: float = 0.35  # blueprint default (owner gave no sector limit)
     # Risk of one position at a stop k daily sigmas away: |qty| * px * sigma_daily * stop_k <= this * NAV.
     max_position_risk: float = 0.01  # owner: 0.5-1.0% "risk per trade"
@@ -68,6 +70,9 @@ class RiskLimits:
             raise ValueError(f"unknown risk config keys: {sorted(unknown)}")
         kw = {}
         for k, v in d.items():
+            if k == "symbol_caps":
+                kw[k] = {str(s): float(c) for s, c in sorted(v.items())}
+                continue
             ftype = cls.__dataclass_fields__[k].type
             kw[k] = bool(v) if ftype == "bool" else int(v) if ftype == "int" else float(v)
         lim = cls(**kw)
@@ -86,6 +91,15 @@ class RiskLimits:
             raise ValueError("risk.daily_soft_loss must not exceed risk.daily_hard_loss")
         if self.max_symbol_gross > self.max_gross:
             raise ValueError("risk.max_symbol_gross must not exceed risk.max_gross")
+        for s, c in self.symbol_caps.items():
+            if not 0 < c <= self.max_gross:
+                raise ValueError(f"risk.symbol_caps.{s} must be in (0, max_gross]")
+
+    def symbol_cap(self, symbol: str | None) -> float:
+        return self.symbol_caps.get(symbol, self.max_symbol_gross) if symbol is not None else self.max_symbol_gross
 
     def to_dict(self) -> dict:
-        return {k: getattr(self, k) for k in self.__dataclass_fields__}
+        d = {k: getattr(self, k) for k in self.__dataclass_fields__ if k != "symbol_caps"}
+        if self.symbol_caps:  # only when set, so existing configs keep their hashes
+            d["symbol_caps"] = dict(sorted(self.symbol_caps.items()))
+        return d

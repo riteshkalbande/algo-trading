@@ -1,0 +1,196 @@
+# Wide US ETF universe: Strategy A's 17 ETFs plus index variants, the nine sector SPDRs, SHY, GDX and EWJ,
+# so Strategy B has same-group pairs to test (groups are set in the statarb config, sectors here are for risk limits).
+# Based on universe_us_etf.toml. Half-spreads are deliberately conservative
+# (wider than typical quoted spreads) and should be re-fitted from TCA once live fills exist.
+# ETF-only universes give far less diversification than futures: see blueprint §1.A.
+
+[universe]
+name = "us_etf_wide_v1"
+calendar = "XNYS"
+currency = "USD"
+
+[[instrument]]
+symbol = "SPY"
+sector = "equity_us"
+half_spread_bps = 0.5
+description = "S&P 500"
+
+[[instrument]]
+symbol = "QQQ"
+sector = "equity_us"
+half_spread_bps = 0.5
+description = "Nasdaq-100"
+
+[[instrument]]
+symbol = "IWM"
+sector = "equity_us"
+half_spread_bps = 1.0
+description = "Russell 2000"
+
+[[instrument]]
+symbol = "EFA"
+sector = "equity_intl"
+half_spread_bps = 1.0
+description = "MSCI EAFE"
+
+[[instrument]]
+symbol = "EEM"
+sector = "equity_intl"
+half_spread_bps = 1.5
+description = "MSCI Emerging Markets"
+
+[[instrument]]
+symbol = "TLT"
+sector = "bonds_gov"
+half_spread_bps = 1.0
+description = "20+ year Treasuries"
+
+[[instrument]]
+symbol = "IEF"
+sector = "bonds_gov"
+half_spread_bps = 1.0
+description = "7-10 year Treasuries"
+
+[[instrument]]
+symbol = "LQD"
+sector = "bonds_credit"
+half_spread_bps = 1.5
+description = "Investment-grade corporates"
+
+[[instrument]]
+symbol = "HYG"
+sector = "bonds_credit"
+half_spread_bps = 1.5
+description = "High-yield corporates"
+
+[[instrument]]
+symbol = "GLD"
+sector = "metals"
+half_spread_bps = 1.0
+description = "Gold"
+
+[[instrument]]
+symbol = "SLV"
+sector = "metals"
+half_spread_bps = 2.0
+description = "Silver"
+
+[[instrument]]
+symbol = "DBC"
+sector = "commodities"
+half_spread_bps = 5.0
+description = "Broad commodities"
+
+[[instrument]]
+symbol = "USO"
+sector = "energy"
+half_spread_bps = 2.0
+description = "WTI crude (front-month roll; contango drag is real)"
+
+[[instrument]]
+symbol = "UUP"
+sector = "fx"
+half_spread_bps = 3.0
+description = "US dollar index"
+
+[[instrument]]
+symbol = "FXE"
+sector = "fx"
+half_spread_bps = 3.0
+description = "Euro"
+
+[[instrument]]
+symbol = "FXY"
+sector = "fx"
+half_spread_bps = 4.0
+description = "Japanese yen"
+
+[[instrument]]
+symbol = "VNQ"
+sector = "real_estate"
+half_spread_bps = 1.5
+description = "US REITs"
+
+[[instrument]]
+symbol = "DIA"
+sector = "equity_us"
+half_spread_bps = 1.0
+description = "Dow Jones Industrial Average"
+
+[[instrument]]
+symbol = "MDY"
+sector = "equity_us"
+half_spread_bps = 1.0
+description = "S&P MidCap 400"
+
+[[instrument]]
+symbol = "XLB"
+sector = "us_sector_materials"
+half_spread_bps = 2.0
+description = "Materials Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLE"
+sector = "us_sector_energy"
+half_spread_bps = 1.0
+description = "Energy Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLF"
+sector = "us_sector_financials"
+half_spread_bps = 1.0
+description = "Financials Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLI"
+sector = "us_sector_industrials"
+half_spread_bps = 1.0
+description = "Industrials Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLK"
+sector = "us_sector_technology"
+half_spread_bps = 1.0
+description = "Technology Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLP"
+sector = "us_sector_staples"
+half_spread_bps = 1.0
+description = "Consumer Staples Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLU"
+sector = "us_sector_utilities"
+half_spread_bps = 1.0
+description = "Utilities Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLV"
+sector = "us_sector_health"
+half_spread_bps = 1.0
+description = "Health Care Select Sector SPDR"
+
+[[instrument]]
+symbol = "XLY"
+sector = "us_sector_discretionary"
+half_spread_bps = 1.0
+description = "Consumer Discretionary Select Sector SPDR"
+
+[[instrument]]
+symbol = "SHY"
+sector = "bonds_gov"
+half_spread_bps = 1.0
+description = "1-3 year Treasuries"
+
+[[instrument]]
+symbol = "GDX"
+sector = "metals_miners"
+half_spread_bps = 2.0
+description = "Gold miners"
+
+[[instrument]]
+symbol = "EWJ"
+sector = "equity_intl"
+half_spread_bps = 2.0
+description = "MSCI Japan"

@@ -28,6 +28,36 @@
         "gate_rejected": { "type": "array" }
       }
     },
+    "regime": {
+      "type": ["object", "null"],
+      "description": "M2 regime state at this decision (label calm/normal/elevated/stress, vol percentile, breadth, average correlation and its percentile, forward-filtered HMM stress probability). Absent when the regime module is disabled.",
+      "properties": {
+        "label": { "enum": ["calm", "normal", "elevated", "stress"] },
+        "vol_pct": { "type": ["number", "null"] },
+        "realised_vol": { "type": ["number", "null"] },
+        "breadth": { "type": ["number", "null"] },
+        "avg_corr": { "type": ["number", "null"] },
+        "corr_pct": { "type": ["number", "null"] },
+        "hmm_p_stress": { "type": ["number", "null"] },
+        "hmm_state": { "type": ["integer", "null"] }
+      }
+    },
+    "sleeves": {
+      "type": "object",
+      "description": "Per-strategy allocation (vol target after budget, SDM, Kelly cap and regime throttle). Present for Strategy B and multi-sleeve runs.",
+      "additionalProperties": { "type": "object" }
+    },
+    "sleeves_sdm": { "type": "number", "description": "strategy diversification multiplier" },
+    "pairs": {
+      "type": "object",
+      "description": "Strategy B: open pairs (direction, z, beta, half-life), entries/exits this decision, whether entries were allowed by the regime filter, and the formation summary on re-formation days.",
+      "properties": {
+        "open": { "type": "array" },
+        "events": { "type": "array" },
+        "entries_allowed": { "type": "boolean" },
+        "formation": { "type": "object" }
+      }
+    },
     "instruments": {
       "type": "object",
       "additionalProperties": {
@@ -43,7 +73,9 @@
           "proposed": { "type": "string", "description": "target before risk constraints (M2)" },
           "target": { "type": "string" },
           "constraints": { "type": "array", "items": { "type": "string" }, "description": "risk constraints that changed the target (M2)" },
-          "order_qty": { "type": "string" }
+          "order_qty": { "type": "string" },
+          "sleeve_ideal": { "type": "object", "description": "multi-sleeve runs: each strategy's ideal position before netting" },
+          "unwanted": { "type": "boolean", "description": "held position no strategy wants today (closed if it traded today)" }
         }
       }
     }

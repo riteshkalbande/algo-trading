@@ -43,6 +43,8 @@ def render_equity(equity: list[dict]) -> str:
     cols = ["session", "nav", "cash", "gross", "net", "traded", "trade_costs", "holding_costs", "dividends", "positions", "bench_tr"]
     if equity and "breaker" in equity[0]:
         cols.append("breaker")  # M2 risk engine on
+    if equity and "regime" in equity[0]:
+        cols.append("regime")
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(cols)

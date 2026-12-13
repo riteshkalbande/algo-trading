@@ -3,6 +3,8 @@
   backtest      run a config, write results/<run_id>/
   reproduce     re-run a stored run's config and check the results hash matches
   calibrate     fit forecast scalars / FDM / IDM on data up to --train-end
+  compare       latest signals and backtests of the Strategy A presets (baseline, v2_fast, v3_breakout) side by side
+  validate      promotion report (every blueprint section 2.5 gate) for one strategy
   synth         write a seeded synthetic dataset (tests, smoke runs)
   fetch-yahoo   download free daily history for a universe (research-grade)
   db migrate | db load | db save-run
@@ -40,6 +42,8 @@ def cmd_backtest(a) -> int:
         overrides["cost_multiplier"] = a.cost_multiplier
     if a.data_dir:
         overrides["data_dir"] = a.data_dir
+    if a.preset:
+        overrides["preset"] = a.preset
     cfg = load_config(Path(a.config), overrides)
     out = run_backtest(cfg, Path(a.out))
     _print_summary(out)
@@ -74,7 +78,8 @@ def cmd_calibrate(a) -> int:
     from .backtest.calibrate import calibrate
     from .backtest.config import load_config
 
-    cfg = load_config(Path(a.config))
+    overrides = {"no_calibration": True, **({"preset": a.preset} if a.preset else {})}
+    cfg = load_config(Path(a.config), overrides)
     result = calibrate(cfg, dt.date.fromisoformat(a.train_end))
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -128,6 +133,47 @@ def cmd_db(a) -> int:
     return 0
 
 
+def cmd_validate(a) -> int:
+    from .validation.promote import validate, write_report
+
+    cfg_path = Path(a.config).resolve()
+    out_root = Path(a.out)
+    out_root.mkdir(parents=True, exist_ok=True)
+    print(f"validating {cfg_path.name} (each variant is a full backtest and a logged trial)")
+    rep = validate(cfg_path, out_root, a.sleeve)
+    report_dir = Path(a.report_dir) if a.report_dir else out_root / "promotion" / cfg_path.stem
+    md = write_report(rep, report_dir)
+    for k, g in rep["gates"].items():
+        print(f"  {k:<16} {g['status']}")
+    print(f"decision      {rep['decision']}")
+    print(f"report        {md}")
+    return 0
+
+
+def cmd_compare(a) -> int:
+    from .backtest.compare import compare, to_markdown, write_compare
+
+    cfg_path = Path(a.config).resolve()
+    presets = tuple(p.strip() for p in a.presets.split(",") if p.strip())
+    train_end = dt.date.fromisoformat(a.train_end) if a.train_end else None
+    print(f"comparing presets {', '.join(presets)} on {cfg_path.name} (each is a calibration plus a logged backtest)")
+    rep = compare(cfg_path, presets, train_end, Path(a.out))
+    md = write_compare(rep, Path(a.report_dir) if a.report_dir else Path(a.out) / "compare")
+    print()
+    print(to_markdown(rep))
+    print(f"report        {md}")
+    return 0
+
+
+def cmd_gen_eg_table(a) -> int:
+    from .strategies.statarb.egtable import TABLE_PATH, write_table
+
+    t = write_table()
+    q = dict(zip(t["probs"], t["quantiles"]))
+    print(f"wrote {TABLE_PATH} ({t['n_sims']} simulations, T={t['t_obs']}): 1% {q[0.01]}, 5% {q[0.05]}, 10% {q[0.1]}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="quant", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -138,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--data-dir")
     b.add_argument("--cost-multiplier", type=float)
     b.add_argument("--persist", choices=["files", "pg"], default="files")
+    b.add_argument("--preset", help="Strategy A preset: baseline, v2_fast or v3_breakout (needs a matching calibration)")
     b.set_defaults(fn=cmd_backtest)
 
     r = sub.add_parser("reproduce")
@@ -152,7 +199,16 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--config", required=True)
     c.add_argument("--train-end", required=True)
     c.add_argument("--out", required=True)
+    c.add_argument("--preset", help="Strategy A preset to calibrate (default: the config's own rules)")
     c.set_defaults(fn=cmd_calibrate)
+
+    k = sub.add_parser("compare", help="latest signals of the Strategy A presets side by side, with their backtests")
+    k.add_argument("--config", required=True)
+    k.add_argument("--presets", default="baseline,v2_fast,v3_breakout")
+    k.add_argument("--train-end", help="calibration window end (default: the config's calibration, else the last bar)")
+    k.add_argument("--out", default=str(ENGINE_ROOT / "results"))
+    k.add_argument("--report-dir", help="default: <out>/compare")
+    k.set_defaults(fn=cmd_compare)
 
     s = sub.add_parser("synth")
     s.add_argument("--out", required=True)
@@ -168,6 +224,16 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--start", default="1993-01-01")
     f.add_argument("--end")
     f.set_defaults(fn=cmd_fetch)
+
+    v = sub.add_parser("validate", help="promotion report: every blueprint section 2.5 gate for one strategy")
+    v.add_argument("--config", required=True)
+    v.add_argument("--sleeve", help="A_trend or B_statarb (default: the config's only sleeve)")
+    v.add_argument("--out", default=str(ENGINE_ROOT / "results"))
+    v.add_argument("--report-dir")
+    v.set_defaults(fn=cmd_validate)
+
+    g = sub.add_parser("gen-eg-table", help="regenerate the Engle-Granger null table fixture (seeded)")
+    g.set_defaults(fn=cmd_gen_eg_table)
 
     d = sub.add_parser("db")
     dsub = d.add_subparsers(dest="db_cmd", required=True)

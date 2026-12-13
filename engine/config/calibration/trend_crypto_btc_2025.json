@@ -1,0 +1,55 @@
+{
+  "data_snapshot_hash": "47aedc467feeb652ca5e54c3dafba02c3c3559bf843cbd8b64f5db5ae2539aac",
+  "ewmac_scalars": {
+    "16_64": 4.378463,
+    "32_128": 2.960432,
+    "64_256": 2.101674,
+    "8_32": 6.469262
+  },
+  "fdm": 1.22418,
+  "forecast_correlation": [
+    [
+      1.0,
+      0.8748,
+      0.5769,
+      0.2582,
+      0.2946
+    ],
+    [
+      0.8748,
+      1.0,
+      0.8588,
+      0.5322,
+      0.3915
+    ],
+    [
+      0.5769,
+      0.8588,
+      1.0,
+      0.8563,
+      0.527
+    ],
+    [
+      0.2582,
+      0.5322,
+      0.8563,
+      1.0,
+      0.6708
+    ],
+    [
+      0.2946,
+      0.3915,
+      0.527,
+      0.6708,
+      1.0
+    ]
+  ],
+  "idm": 1.0,
+  "instruments": [
+    "BTC"
+  ],
+  "method": "pooled E|raw| scalars; length-weighted forecast correlation FDM; pairwise return-correlation IDM (cap 2.5)",
+  "train_end": "2025-12-11",
+  "trend_config_hash": "fc74e1fd9a6416f93719635037c59a1cf171c6478668aa97f436032d4f8f4eaf",
+  "tsmom_scalar": 3.989735
+}

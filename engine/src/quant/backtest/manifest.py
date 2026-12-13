@@ -24,7 +24,8 @@ def git_sha(path: Path) -> str | None:
         return None
 
 
-def build_manifest(config_hash: str, data_snapshot_hash: str, seed: int) -> dict:
+def build_manifest(config_hash: str, data_snapshot_hash: str, seed: int, mode: str = "backtest") -> dict:
+    """`mode` "signals" marks a run that also decides on the last bar (quant compare): same config, different run_id."""
     m = {
         "schema_version": 1,
         "code_hash": code_hash(SRC_ROOT),
@@ -36,5 +37,7 @@ def build_manifest(config_hash: str, data_snapshot_hash: str, seed: int) -> dict
         "engine_version": ENGINE_VERSION,
     }
     identity = {k: m[k] for k in ("code_hash", "config_hash", "data_snapshot_hash", "seed", "cost_model_version", "engine_version")}
+    if mode != "backtest":  # only then, so existing run_ids are unchanged
+        m["mode"] = identity["mode"] = mode
     m["run_id"] = uuid_from(hash_obj(identity))
     return m

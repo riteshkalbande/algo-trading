@@ -1,0 +1,114 @@
+# Portfolio: Strategy A (trend, 17 ETFs) + Strategy B (pairs) on one book, risk budgets 40 / 25 (normalised to the
+# active sleeves), strategy diversification multiplier from sleeve returns, regime throttle on B.
+
+[run]
+name = "AB_portfolio_us_etf"
+universe = "universe_us_wide.toml"
+data_dir = "../../data/yahoo_us_wide"
+start = "2005-01-03"
+initial_capital = "100000"
+fill = "next_open"
+seed = 0
+benchmark = "SPY"
+sleeves = ["A_trend", "B_statarb"]
+
+[strategy.trend]
+speeds = [[8, 32], [16, 64], [32, 128], [64, 256]]
+tsmom_lookback = 252
+use_tsmom = true
+vol_span = 32
+vol_blend_long_run = true
+forecast_cap = 20.0
+fdm = 1.15
+min_history = 256
+# A trades the same 17 ETFs as trend_us_etf.toml
+symbols = ["SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "IEF", "LQD", "HYG", "GLD", "SLV", "DBC", "USO", "UUP", "FXE", "FXY", "VNQ"]
+
+[strategy.trend.ewmac_scalars]
+8_32 = 5.3
+16_64 = 3.75
+32_128 = 2.65
+64_256 = 1.87
+
+
+# Blueprint §1.B rules, fixed before testing (research/hypotheses/B_statarb.md). No tuning.
+[strategy.statarb]
+formation = 252
+reform_every = 21
+min_corr = 0.5
+fdr_q = 0.05
+min_half_life = 2.0
+max_half_life = 30.0
+entry_z = 2.0
+exit_z = 0.5
+stop_z = 4.0
+time_stop_mult = 3.0
+break_p = 0.10
+blacklist = 60
+max_pairs = 10
+pdm = 1.5
+regime_vp_max = 0.90
+regime_hmm_p = 0.70
+regime_corr_pct = 0.90
+
+[strategy.statarb.groups]
+us_broad = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
+us_sectors = ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"]
+treasuries = ["SHY", "IEF", "TLT"]
+credit = ["LQD", "HYG"]
+metals = ["GLD", "SLV", "GDX"]
+intl_equity = ["EFA", "EEM", "EWJ"]
+
+[sizing]
+vol_target = 0.15
+idm = 1.5
+buffer_frac = 0.10
+vol_floor_ann = 0.02
+max_gross_leverage = 2.0
+allow_short = true
+
+[costs]
+commission_per_share = "0.005"
+commission_min = "1.00"
+commission_max_pct = "0.01"
+default_half_spread_bps = "2"
+impact_coeff = 0.7
+sec_fee_rate = "0.0000278"
+borrow_rate_annual = "0.0030"
+margin_rate_annual = "0.0550"
+cash_rate_annual = "0"
+
+# M2 risk engine (blueprint §2.1-2.2). Thresholds are the owner's paper-trading limits; see quant/risk/limits.py.
+[risk]
+enabled = true
+max_gross = 1.5              # owner: 150-200% on margin
+max_net = 1.0
+max_symbol_gross = 0.15        # owner range 10-15%
+max_sector_gross = 0.35
+max_position_risk = 0.01       # owner range 0.5-1%: loss at a 2-sigma daily stop
+stop_k = 2.0
+fat_finger_mult = 2.0
+max_order_notional = 0.30
+max_adv_frac = 0.01
+max_orders_per_min = 10
+duplicate_window_s = 5.0
+max_data_age_s = 10.0
+max_spread_bps = 50.0          # checked only against live quotes; backtests have none
+daily_soft_loss = 0.02
+daily_hard_loss = 0.03         # owner range 2-3%: flatten all and halt
+weekly_loss = 0.06
+max_drawdown = 0.10            # owner range 8-10% from the high-water mark
+simulated_rearm_sessions = 5
+
+[portfolio]
+vol_control = true
+stress_blend = 0.5
+corr_window = 252
+corr_min_obs = 126
+corr_refresh = 21
+# validated_sharpe must come from an earlier out-of-sample validation run (it sets the quarter-Kelly vol cap).
+# [portfolio.sleeves.A_trend]
+# validated_sharpe = 0.3
+
+[regime]
+enabled = true

@@ -102,11 +102,12 @@ def order_breaches(qty: Decimal, price: float, avg_position: float, adv: float, 
     return r
 
 
-def position_breaches(after: Decimal, price: float, sigma_daily: float, nav: float, lim: RiskLimits) -> list[str]:
+def position_breaches(after: Decimal, price: float, sigma_daily: float, nav: float, lim: RiskLimits,
+                      symbol: str | None = None) -> list[str]:
     """Per-symbol limits on the position after the order."""
     notional = abs(float(after)) * price
     r = []
-    if notional > lim.max_symbol_gross * nav:
+    if notional > lim.symbol_cap(symbol) * nav:
         r.append("SYMBOL_LIMIT")
     if notional * sigma_daily * lim.stop_k > lim.max_position_risk * nav:
         r.append("POSITION_RISK")
@@ -224,7 +225,7 @@ class PreTradeGate:
             r.append("WIDE_SPREAD")
         px = float(snap.price)
         r.extend(order_breaches(o.qty, px, snap.avg_position, snap.adv, nav, lim))
-        r.extend(position_breaches(after, px, snap.sigma_daily, nav, lim))
+        r.extend(position_breaches(after, px, snap.sigma_daily, nav, lim, o.symbol))
         return r
 
     def _duplicate_order(self, o: OrderRequest, pending: list) -> bool:

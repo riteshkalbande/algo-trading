@@ -1,0 +1,86 @@
+# Strategy A on BTC alone (INR, spot, long-only): train on 10 years, dummy-trade the last year (out of sample).
+# Data: BTC from 2015-12-12 only (data/crypto_btc_10y, a trimmed copy of data/crypto_inr).
+# Calibration (forecast scalars, FDM) is fitted on 2015-12-12..2025-12-11 and never sees the test year:
+#   python -m quant calibrate --config config/trend_crypto_btc_1y.toml --train-end 2025-12-11 --out config/calibration/trend_crypto_btc_2025.json
+# Decisions start at run.start (2025-12-12) with a flat ₹10 lakh account.
+# 24x7 calendar: 365 bars a year, so the 12-month momentum lookback is 365 bars. EWMAC spans stay in bars.
+# Fetch: python -m quant fetch-yahoo --universe config/universe_crypto_inr.toml --out ../data/crypto_inr --start 2014-01-01
+
+[run]
+name = "A_trend_btc_1y"
+universe = "universe_crypto_btc.toml"
+data_dir = "../../data/crypto_btc_10y"
+start = "2025-12-12"
+calibration = "calibration/trend_crypto_btc_2025.json"   # fitted on 2015-12-12..2025-12-11 only
+initial_capital = "1000000"   # ₹10 lakh
+fill = "next_open"            # decision at the 23:59:59 UTC close -> fill at the next 00:00 UTC open
+seed = 0
+benchmark = "BTC"
+
+[strategy.trend]
+tsmom_lookback = 365
+min_history = 365
+
+[sizing]
+vol_target = 0.15
+idm = 1.0                     # one instrument: no diversification multiplier
+buffer_frac = 0.10
+vol_floor_ann = 0.05
+max_gross_leverage = 1.0
+allow_short = false           # spot only; perpetual shorts need funding-rate data (later milestone)
+
+[costs]
+schedule = "crypto_spot"
+default_half_spread_bps = "20"
+impact_coeff = 0.7
+taker_fee_rate = "0.002"      # typical Indian-venue spot taker fee; verify against yours
+gst_rate = "0.18"             # GST on the exchange fee
+tds_sell_rate = "0.01"        # 1 % TDS on every sell (Section 194S) from 2022-07-01
+tds_effective_from = "2022-07-01"
+tds_treatment = "receivable"  # tax prepayment, credited back after the financial year; "cost" to treat as lost
+tds_refund_month = 10
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"
+cash_rate_annual = "0"
+
+# M2 risk engine (blueprint §2.1-2.2). Thresholds are the owner's paper-trading limits; see quant/risk/limits.py.
+[risk]
+enabled = true
+max_gross = 1.0              # spot, fully paid
+max_net = 1.0
+max_symbol_gross = 0.15        # owner range 10-15%
+max_sector_gross = 0.55        # raised 2026-12-13 so BTC 40% + ETH 15% (both crypto_major) fit
+max_position_risk = 0.01       # owner range 0.5-1%: loss at a 2-sigma daily stop
+stop_k = 2.0
+fat_finger_mult = 2.0
+max_order_notional = 0.30
+max_adv_frac = 0.01
+max_orders_per_min = 10
+duplicate_window_s = 5.0
+max_data_age_s = 10.0
+max_spread_bps = 50.0          # checked only against live quotes; backtests have none
+daily_soft_loss = 0.02
+daily_hard_loss = 0.03         # owner range 2-3%: flatten all and halt
+weekly_loss = 0.06
+max_drawdown = 0.10            # owner range 8-10% from the high-water mark
+simulated_rearm_sessions = 5
+
+
+# Owner, 2026-12-13: BTC is the core crypto holding, so it may reach 40% of NAV (others stay at 15%).
+# The 1% risk-per-position limit above still applies and binds first (about 21% of NAV at BTC's usual vol).
+[risk.symbol_caps]
+BTC = 0.40
+
+[portfolio]
+vol_control = true
+stress_blend = 0.5
+corr_window = 252
+corr_min_obs = 126
+corr_refresh = 21
+# validated_sharpe must come from an earlier out-of-sample validation run (it sets the quarter-Kelly vol cap).
+# [portfolio.sleeves.A_trend]
+# validated_sharpe = 0.3
+
+# M2 regime module: labels every session and throttles sleeve risk budgets (Strategy A is never throttled).
+[regime]
+enabled = true

@@ -108,14 +108,14 @@ def constrain_targets(items: list[TargetInput], nav: float, limits: RiskLimits, 
     for s, it in by.items():
         if not can_add[s] or t[s] == 0:
             continue
-        breaches = position_breaches(t[s], it.price, it.sigma_daily, nav, lim)
+        breaches = position_breaches(t[s], it.price, it.sigma_daily, nav, lim, s)
         if not breaches:
             continue
-        cap = lim.max_symbol_gross * nav / it.price
+        cap = lim.symbol_cap(s) * nav / it.price
         if it.sigma_daily > 0:
             cap = min(cap, lim.max_position_risk * nav / (it.price * it.sigma_daily * lim.stop_k))
         q = floor_lots(cap * _sign(t[s]), it.lot)
-        t[s] = _shrink_until(q, it.lot, lambda x, it=it: not position_breaches(x, it.price, it.sigma_daily, nav, lim))
+        t[s] = _shrink_until(q, it.lot, lambda x, it=it, s=s: not position_breaches(x, it.price, it.sigma_daily, nav, lim, s))
         res.note(s, "position_risk" if "SYMBOL_LIMIT" not in breaches else "symbol_cap")
 
     # 3. sector, gross and net caps by proportional scaling of the tradeable targets

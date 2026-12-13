@@ -3,7 +3,7 @@
 import math
 import unittest
 
-from quant.features.trend import EMA, Lagged, combine, ewmac_raw, scale_and_cap, tsmom_raw
+from quant.features.trend import EMA, Breakout, Lagged, VolumeThrust, combine, ewmac_raw, scale_and_cap, tsmom_raw
 from quant.features.vol import EWMAVol, ewma_lambda
 
 
@@ -74,6 +74,58 @@ class TrendFeatureTest(unittest.TestCase):
         self.assertEqual(lag.value_lagged(), 1.0)
         lag.update(4.0)
         self.assertEqual(lag.value_lagged(), 2.0)
+
+
+class CryptoVariantFeatureTest(unittest.TestCase):
+    def test_breakout_position_in_range(self):
+        b = Breakout(8)  # smoothing span 2, ready after 2 smoothed values
+        for x in (10, 11, 12, 13, 14, 15, 16, 17):
+            b.update(float(x))
+        self.assertFalse(b.ready)
+        b.update(18.0)  # window 11..18, mid 14.5, range 7 -> raw 0.5 (top of range)
+        self.assertTrue(b.ready)
+        self.assertGreater(b.value, 0.49)
+        for _ in range(20):
+            b.update(11.0)  # flat at the bottom of its own window: range 0 -> raw 0
+        self.assertAlmostEqual(b.value, 0.0, places=3)
+        self.assertTrue(-0.5 <= b.value <= 0.5)
+
+    def _thrust_series(self, jump_ret, jump_vol):
+        t = VolumeThrust(k=2.0, m=1.2, hold=3)
+        px = 100.0
+        prev = None
+        fired_at = []
+        # 70 calm bars at +-1 %, then a 30 % slide over 20 bars, then one jump day
+        rets = [0.01 if i % 2 else -0.01 for i in range(70)] + [-0.0175] * 20 + [jump_ret]
+        for i, r in enumerate(rets):
+            px *= 1.0 + r
+            t.update(px, r if prev is not None else None, jump_vol if i == len(rets) - 1 else 100.0)
+            prev = px
+            if t.fired:
+                fired_at.append(i)
+        return t, fired_at, len(rets) - 1
+
+    def test_thrust_fires_on_volume_confirmed_jump_in_drawdown(self):
+        t, fired, last = self._thrust_series(0.08, 150.0)
+        self.assertEqual(fired, [last])
+        self.assertTrue(t.active)
+        for _ in range(3):
+            t.update(100.0, 0.0, 100.0)
+        self.assertFalse(t.active)  # hold of 3 bars has run out
+
+    def test_thrust_needs_volume_and_size(self):
+        self.assertEqual(self._thrust_series(0.08, 110.0)[1], [])  # volume only 1.1x the median
+        self.assertEqual(self._thrust_series(0.02, 150.0)[1], [])  # move under 2 sigma
+
+    def test_thrust_needs_drawdown(self):
+        t = VolumeThrust()
+        px = 100.0
+        for i in range(120):
+            px *= 1.01
+            t.update(px, 0.01 if i else None, 100.0)
+        px *= 1.10
+        t.update(px, 0.10, 300.0)
+        self.assertFalse(t.fired)  # a big up day at a high is not a reversal
 
 
 if __name__ == "__main__":

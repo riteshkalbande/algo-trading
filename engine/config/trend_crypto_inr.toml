@@ -44,7 +44,7 @@ enabled = true
 max_gross = 1.0              # spot, fully paid
 max_net = 1.0
 max_symbol_gross = 0.15        # owner range 10-15%
-max_sector_gross = 0.35
+max_sector_gross = 0.55        # raised 2026-12-13 so BTC 40% + ETH 15% (both crypto_major) fit
 max_position_risk = 0.01       # owner range 0.5-1%: loss at a 2-sigma daily stop
 stop_k = 2.0
 fat_finger_mult = 2.0
@@ -60,6 +60,12 @@ weekly_loss = 0.06
 max_drawdown = 0.10            # owner range 8-10% from the high-water mark
 simulated_rearm_sessions = 5
 
+
+# Owner, 2026-12-13: BTC is the core crypto holding, so it may reach 40% of NAV (others stay at 15%).
+# The 1% risk-per-position limit above still applies and binds first (about 21% of NAV at BTC's usual vol).
+[risk.symbol_caps]
+BTC = 0.40
+
 [portfolio]
 vol_control = true
 stress_blend = 0.5
@@ -69,3 +75,7 @@ corr_refresh = 21
 # validated_sharpe must come from an earlier out-of-sample validation run (it sets the quarter-Kelly vol cap).
 # [portfolio.sleeves.A_trend]
 # validated_sharpe = 0.3
+
+# M2 regime module: labels every session and throttles sleeve risk budgets (Strategy A is never throttled).
+[regime]
+enabled = true

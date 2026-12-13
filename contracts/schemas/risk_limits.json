@@ -49,6 +49,11 @@
       "exclusiveMinimum": 0,
       "description": "per-symbol |notional| / NAV"
     },
+    "symbol_caps": {
+      "type": "object",
+      "description": "optional per-symbol overrides of max_symbol_gross, e.g. {\"BTC\": 0.40}",
+      "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+    },
     "max_sector_gross": {
       "type": "number",
       "exclusiveMinimum": 0,

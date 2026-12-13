@@ -80,5 +80,28 @@ class LookAheadTest(unittest.TestCase):
         self.assertNotEqual(at_t(self.base), at_t(alt))
 
 
+class LookAheadCryptoVariantsTest(unittest.TestCase):
+    """The same check with every opt-in Strategy A variant on: per-rule floor, 4/16 speed, breakouts, volume thrust."""
+
+    def test_variants_are_causal(self):
+        from dataclasses import replace
+
+        with TempDir() as root:
+            cfg = synth_config(synth_dataset(root))
+            trend = replace(cfg.trend, speeds=((4, 16), (8, 32), (16, 64), (32, 128)), rule_floor=True,
+                            breakouts=(20, 40), thrust=True, thrust_k=1.0, thrust_m=1.0, thrust_hold=5,
+                            ewmac_scalars={**cfg.trend.ewmac_scalars, "4_16": 7.5})
+            cfg = replace(cfg, trend=trend)
+            data = load_market_data(cfg.data_dir, cfg.universe)
+            t = data.sessions()[900]
+            base = run_backtest(cfg, None, data=data).result
+            self.assertTrue(any(d["instruments"].get(s, {}).get("features", {}).get("thrust.active")
+                                for d in base.decisions for s in d["instruments"]), "thrust never fired: test is vacuous")
+            alt = run_backtest(cfg, None, data=perturb_after(data, t, 5)).result
+            until = lambda rows: [canonical_json(r) for r in rows if r["session"] <= t]  # noqa: E731
+            self.assertEqual(until(base.decisions), until(alt.decisions))
+            self.assertNotEqual(canonical_json(base.decisions[-1]), canonical_json(alt.decisions[-1]))
+
+
 if __name__ == "__main__":
     unittest.main()

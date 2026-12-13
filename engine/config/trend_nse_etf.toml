@@ -70,3 +70,7 @@ corr_refresh = 21
 # validated_sharpe must come from an earlier out-of-sample validation run (it sets the quarter-Kelly vol cap).
 # [portfolio.sleeves.A_trend]
 # validated_sharpe = 0.3
+
+# M2 regime module: labels every session and throttles sleeve risk budgets (Strategy A is never throttled).
+[regime]
+enabled = true

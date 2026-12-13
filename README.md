@@ -1,4 +1,4 @@
-# algo-trading — M1 deterministic backtester + Strategy A (trend), M2 risk engine (in progress)
+# algo-trading — M1 deterministic backtester + Strategy A (trend); M2 risk engine, regime, Strategy B, validation; crypto trend presets
 
 Blueprint: [ARCHITECTURE_AND_STRATEGIES.md](ARCHITECTURE_AND_STRATEGIES.md). M1 choices: **15 % vol target**, CSV loader +
 optional free Yahoo fetch, Postgres/Timescale via docker-compose (file results by default), and three markets, each a
@@ -18,11 +18,19 @@ Backtest only. Nothing here connects to a broker or places orders.
 contracts/schemas/     Bar, OrderCommand, OrderEvent, Fill, Decision, BacktestRun, RiskLimits (JSON Schema, decimals as strings)
 infra/                 docker-compose.yml (Timescale pg16, 127.0.0.1:55432) + migrations 0001-0003
 engine/src/quant/
-  core/                SimClock, event queue, PointInTimeView (raises on look-ahead), Decimal money, canonical hashing
+  core/                SimClock, event queue, PointInTimeView (raises on look-ahead), Decimal money, canonical hashing,
+                       detmath.py (exp / log / normal CDF and quantile without libm, so results match across machines)
   data/                XNYS / XNSE / 24x7 calendars, CSV loader, causal total-return series, snapshot hash,
                        synthetic data, Yahoo fetch + logged vendor-artifact repairs (repair.py)
-  features/            EWMA vol (+ long-run blend), EMA/EWMAC, TSMOM
-  strategies/trend/    Strategy A: 4 EWMAC speeds + 12m TSMOM, scaled to E|F|=10, capped ±20, FDM
+  features/            EWMA vol (+ long-run blend), EMA/EWMAC, TSMOM, continuous breakout, volume thrust (research only)
+  strategies/trend/    Strategy A: 4 EWMAC speeds + 12m TSMOM, scaled to E|F|=10, capped ±20, FDM; presets.py:
+                       baseline / v2_fast (EWMAC 4/16..32/128) / v3_breakout (+ 20- and 40-day breakouts)
+  strategies/statarb/  Strategy B: Engle-Granger pairs within groups, BH-FDR, OU half-life, z-score rules; simulated
+                       Engle-Granger null table (eg_null_t252.json, regenerate with `python -m quant gen-eg-table`)
+  regime/ (M2)         detector.py: vol percentile, breadth, average correlation, forward-filtered 2-state HMM with
+                       hysteresis -> calm / normal / elevated / stress and per-sleeve throttles; hmm.py: Baum-Welch
+  validation/ (M2)     stats.py (PSR, deflated Sharpe), cv.py (purged K-fold, CPCV, CSCV-PBO, walk-forward),
+                       promote.py (all blueprint §2.5 gates -> promotion.md / .json)
   portfolio/           sizing.py: vol-targeted N*, 10 % no-trade buffer, gross scaling
                        covariance.py: Ledoit-Wolf constant-correlation shrinkage, stressed correlation, σ_p, IDM
                        allocator.py: sleeve risk budgets, quarter-Kelly cap, pair-correlation cut, portfolio vol control
@@ -30,12 +38,17 @@ engine/src/quant/
                        shaping), gate.py (independent pre-trade gate the M3 OMS and Node gateway will call)
   execution/           cost model v1 with fee schedules us_equity / nse_equity_delivery / crypto_spot (spread, √-impact,
                        borrow, margin interest common), TDS receivable, SimBroker (no fills on zero-volume sessions)
-  backtest/            event engine, metrics, manifest, report writer, calibration (training window only), runner
+  backtest/            event engine, metrics, manifest, report writer, calibration (training window only), runner,
+                       compare.py (latest signals of the three presets side by side, with their backtests)
   persistence/pg.py    migrate / load snapshot / register run (optional psycopg)
 engine/config/         universe + run configs (TOML)
-engine/tests/          90 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
-                       risk engine (Ledoit-Wolf vs the paper's formula, breakers, gate, 5 000-scenario property test)
-data/                  CSV data (synthetic/ generated; yahoo/, nse/, crypto_inr/ when fetched)
+engine/tests/          131 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
+                       risk engine (Ledoit-Wolf vs the paper's formula, breakers, gate, 5 000-scenario property test),
+                       regime (HMM look-ahead exit test), Strategy B, validation statistics, two-sleeve engine,
+                       trend presets and compare
+research/              hypotheses/ (written before testing), promotion/ (one report per strategy and market),
+                       scripts/ (event studies and variant / volatility experiments; outputs are not committed)
+data/                  CSV data (synthetic/ generated; yahoo/, yahoo_us_wide/, nse/, crypto_inr/ when fetched)
 ```
 
 The engine uses only the Python standard library (3.12+). That's on purpose: pure-Python `+ - * / sqrt` is bit-identical on
@@ -45,7 +58,7 @@ every IEEE-754 machine, which is what makes byte-identical results possible.
 
 ```powershell
 $env:PYTHONPATH = "src"
-python -m unittest discover -s tests -t .                       # full suite, ~12 s
+python -m unittest discover -s tests -t .                       # full suite, ~1 min
 python -m quant synth --out ../data/synthetic                    # seeded synthetic data
 python -m quant backtest --config config/trend_synthetic.toml    # -> results/<run_id>/
 python -m quant fetch-yahoo --universe config/universe_us_etf.toml --out ../data/yahoo
@@ -55,6 +68,10 @@ python -m quant backtest --config config/trend_us_etf.toml        # or trend_nse
 python -m quant backtest --config config/trend_us_etf.toml --cost-multiplier 2    # 2x cost stress
 python -m quant reproduce results/<run_id> --config config/trend_us_etf.toml      # re-run, compare hash
 python -m quant calibrate --config config/trend_us_etf.toml --train-end 2012-12-31 --out config/calibration/trend_2012.json
+python -m quant compare --config config/trend_crypto_btc.toml     # baseline vs v2_fast vs v3_breakout: latest signals
+python -m quant compare --config config/trend_crypto_inr.toml     # same for the 8 coins (-> results/compare/)
+python -m quant backtest --config config/trend_crypto_btc.toml --preset v3_breakout   # needs a matching calibration
+python -m quant validate --config config/trend_us_etf.toml        # promotion report (about 12 backtests)
 ```
 
 Database (optional): `docker compose -f infra/docker-compose.yml up -d`, `pip install -e .[db]`, then
@@ -155,7 +172,7 @@ Stress windows (strategy vs benchmark): NSE COVID 2020 −5.0 % vs −36.0 %, 20
 * Costs hurt much less than in the US run because ₹10 lakh positions in ₹100–700 ETFs are not commission-bound and
   Indian delivery brokerage is zero; STT/stamp/GST are small for ETFs.
 
-## Milestone 2 — risk engine (built 2026-12-12; rest of M2 still to do)
+## Milestone 2 — risk engine (built 2026-12-12)
 
 Every backtest now runs, at each decision: **circuit breakers → sleeve allocation (quarter-Kelly cap) → portfolio vol
 control (Ledoit-Wolf correlation + stressed correlation) → buffer → concentration limits → order-size limits → independent
@@ -204,9 +221,92 @@ What this says:
 * The gate rejected 0 of ~78 000 orders across these runs: the engine only emits orders the gate accepts, which is the
   point (the M2 property test checks this over 5 000 random books, signals and breaker states).
 
-Still to do for M2 (blueprint §4): regime module (vol percentile, breadth, forward-filtered HMM), Strategy B (stat arb),
-the validation suite (walk-forward, purged K-fold + embargo, CPCV, deflated Sharpe, PBO, plateau scans, crisis replays)
-and promotion reports. Cross-market allocation with FX waits for those too.
+## Milestone 2 — regime, Strategy B, validation and promotion (2026-12-13)
+
+**Regime module** (`[regime] enabled = true` in the market configs). Each session it labels the market calm / normal /
+elevated / stress from the benchmark's 20-day realised-vol percentile, breadth (share above the 200-day average),
+average pairwise correlation and a 2-state Gaussian HMM on (return, log realised vol). The HMM is fitted by Baum-Welch on
+a trailing 4-year window, refitted every 63 sessions, and only ever **forward-filtered** (never smoothed), with a
+3-session hysteresis at p > 0.7. The M2 exit test truncates the data after t and checks every state up to t is
+unchanged. The labels throttle sleeve risk budgets: A is never throttled; B gets 50 % in elevated and 25 % in stress.
+Label shares: US 41 % calm / 12 % normal / 31 % elevated / 15 % stress; NSE 54 / 15 / 26 / 5; crypto 36 / 6 / 51 / 7.
+Thresholds were set from label frequencies and known crisis dates, never from strategy results.
+
+**Strategy B** (`statarb_us_etf.toml`, US only: NSE cash and Indian crypto spot cannot be shorted overnight). Pairs
+within six ETF groups of the wide universe `universe_us_wide.toml` (31 ETFs, fetched to `data/yahoo_us_wide`):
+correlation ≥ 0.5, Engle-Granger p-values from a simulated null table (200 000 draws; its 1 / 5 / 10 % critical values
+−3.94 / −3.36 / −3.06 match MacKinnon), Benjamini-Hochberg FDR 5 %, OU half-life 2–30 days, |z| > 2 entry, < 0.5 exit,
+> 4 stop, 3× half-life time stop, p > 0.10 break with a 60-session blacklist, regime entry filter. The rules were written
+in `research/hypotheses/B_statarb.md` before the first backtest. The engine now runs several sleeves on one book
+(`portfolio_us_etf.toml`: A + B, budgets 40 / 25 normalised, a strategy diversification multiplier from sleeve returns,
+pair-correlation guard, regime throttle).
+
+**Validation suite** (`python -m quant validate --config ...`). The configuration as written plus a fixed ±20 %
+one-at-a-time neighbourhood of 5 parameters (11 full backtests) and a 2× cost run, every one logged as a trial. On the
+11-column return matrix: CPCV (10 groups, 2 test, 9 paths, 21-session purge, 1 % embargo), rolling 3y/6m walk-forward
+re-selection, CSCV PBO (16 blocks, 12 870 splits), deflated Sharpe against every configuration logged on that data
+snapshot; on the base run: plateau, 2× costs, thirds of the sample and crisis windows. Reports are in
+`research/promotion/` (aggregate statistics only; runs stay in the ignored `engine/results/`).
+
+### Promotion results: nothing is promoted
+
+| Strategy, market | Sharpe | CPCV | Walk-fwd | DSR | PBO | Robustness | Decision |
+|---|---|---|---|---|---|---|---|
+| A trend, US ETFs (19 trials) | 0.31 | pass (median 0.30) | pass (0.23 vs IS 0.33) | **0.33** | **0.48** | **fail**: −0.07 at 2× costs | drop |
+| B pairs, US ETFs (13 trials) | −0.12 | **fail** (−0.13) | **fail** (−0.03 vs 0.18) | **0.01** | **0.51** | **fail**: plateau, costs, sub-periods | drop |
+| A trend, NSE ETFs (15 trials) | 1.05 | pass (1.08) | pass (1.04 vs 1.09) | 0.99 | **0.30** | pass | drop (PBO only) |
+| A trend, crypto INR (16 trials) | 1.24 | pass (1.30) | pass (1.16 vs 1.31) | 0.99 | **0.21** | **fail**: −18 % in the 2018 winter vs a 10 % limit (BTC −79 %) | drop |
+
+What this says:
+
+* **Strategy B has no edge here, as pre-registered.** In 22 years only 40 of 263 formations found any pair that
+  survives the FDR, and it traded 25 times (invested 2.6 % of sessions). Every gate fails. ETF pairs are a crowded,
+  efficient corner; the blueprint's single-stock version needs a survivorship-free equity universe and borrow data
+  that this repo doesn't have. Dropped, not tuned.
+* **US trend fails on costs and deflation.** About 11× turnover a year costs about 2 % a year with $100k (the $1
+  minimum commission dominates), so 2× costs turn it negative. A DSR of 0.33 after 19 trials says a 0.31 Sharpe is
+  indistinguishable from the best of 19 unskilled tries.
+* **NSE and crypto trend fail narrowly, and only on rules worth a second look.** Both pass CPCV, walk-forward (OOS
+  keeps 88–96 % of IS), DSR > 0.98 and t > 4. NSE fails only PBO = 0.30. The neighbourhood's Sharpe ratios lie within
+  0.97–1.08, so which one wins in-sample is close to a coin flip, and PBO measures that rather than decay.
+  Crypto fails PBO by 0.009 and a crisis rule that compares window drawdown with the 10 % breaker. Both thresholds
+  were fixed before the runs and are recorded as failures; changing them now would be tuning the test, so that is the
+  owner's decision, not this report's.
+* A + B together (`62c329d5`): Sharpe 0.28, vol 8.1 %, max drawdown −19.3 %. B is idle almost always, so this is A.
+
+Cross-market allocation with FX waits for a strategy that passes.
+
+## Crypto trend presets and BTC (2026-12-13)
+
+The owner plans to hold BTC as the core crypto holding, so BTC's per-symbol cap is 40 % (`[risk.symbol_caps]` in both
+crypto configs; the crypto_major sector cap is 55 % so BTC 40 % + ETH 15 % fit). In practice the cap rarely binds: the
+1 % risk-per-position limit (at a 2σ stop) and the 15 % vol target keep BTC at 5–11 % of NAV on average. The 40 % cap
+binds on 11 of 3,286 sessions, against 46 % of sessions for the 1 % limit.
+
+After the strategy missed the April and August 2026 BTC rallies, four changes and a volume-confirmed reversal rule were
+pre-registered and tested (`research/hypotheses/A_trend_crypto_variants.md`; 56 backtests on BTC and the 8 coins,
+2016–2025, plus walk-forward, 2× costs and the 2026 year reported as "seen"):
+
+| Sharpe, 2016–25 | BTC | BTC walk-fwd 2021–25 | 8 coins | Verdict |
+|---|---|---|---|---|
+| Baseline | 1.21 | 0.83 | 1.44 | — |
+| V2 fast speeds (EWMAC 4/16 in, 64/256 out) | 1.38 | 1.08 | 1.59 | kept as preset `v2_fast` |
+| V3 + 20/40-day breakouts | 1.38 | 1.06 | 1.61 | kept as preset `v3_breakout` |
+| Per-rule long-only floor | 1.23 | 0.92 | 1.44 | dropped |
+| Volume-thrust reversal rule | 1.22 | 0.76 | 1.46 | dropped (worse walk-forward, −23 % drawdown) |
+
+V2 and V3 win consistently (both universes, all thirds, 2× costs, smaller drawdowns) but are not significant on their
+own. Simulated BTC histories with the noise scaled 0.5×–2× show their edge is a high-volatility effect: they beat the
+baseline on 7–10 of 20 paths at half BTC's volatility and on 18–19 of 20 at double. They are untested on US and NSE
+ETFs. None of the variants caught the 2026 rallies: with the owner's limits, position size is the constraint, not
+signal speed. Raising the vol target barely moves exposure while the 1 % limit binds. Loosening both roughly doubles
+drawdowns and trips the 10 % drawdown halt repeatedly.
+
+`python -m quant compare --config config/trend_crypto_btc.toml` calibrates each preset, backtests it to the latest bar
+and prints, for each instrument, the view (forecast), the wanted position, what is held and the order that would fill
+at the next open, plus the per-rule votes and a backtest table. A "signals" run also decides on the last bar (normal
+backtests skip it, having nothing to fill it with) and gets its own run_id. These presets are research results, not
+promoted strategies: crypto trend still fails its promotion report (2018 crisis drawdown).
 
 ## Known simplifications
 

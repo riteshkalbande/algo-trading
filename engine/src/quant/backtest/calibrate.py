@@ -121,7 +121,11 @@ def calibrate(cfg: BacktestConfig, train_end: dt.date, data: MarketData | None =
     for f, s in cfg.trend.speeds:
         ewmac[f"{f}_{s}"] = round(scalars[f"ewmac_{f}_{s}"], 6)
     tsmom_name = f"tsmom_{cfg.trend.tsmom_lookback}"
+    extra = {}
+    if cfg.trend.breakouts:
+        extra["breakout_scalars"] = {str(n): round(scalars[f"breakout_{n}"], 6) for n in cfg.trend.breakouts}
     return {
+        **extra,
         "method": "pooled E|raw| scalars; length-weighted forecast correlation FDM; pairwise return-correlation IDM (cap 2.5)",
         "train_end": train_end.isoformat(),
         "data_snapshot_hash": snapshot_hash(data),
