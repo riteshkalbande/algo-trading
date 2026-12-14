@@ -1,0 +1,15 @@
+# Mock paper run: Strategy A on the 8 INR crypto majors, simulated venue (no exchange account needed).
+# Copy to C:/algo-paper/paper_crypto.toml (outside the repo) and set initial_capital to your mock amount.
+#
+# Daily, after the 00:00 UTC (05:30 IST) close, e.g. 06:00 IST:
+#   python -m quant fetch-yahoo --universe config/universe_crypto_inr.toml --out C:/algo-paper/data/crypto_inr --start 2014-01-01
+#   python -m quant paper decide   --config C:/algo-paper/paper_crypto.toml     (prints each coin's forecast + orders)
+#   python -m quant paper parity   --config C:/algo-paper/paper_crypto.toml
+# Orders are market-on-open: the venue fills them at the next day's 00:00 UTC open price, as the backtest assumes.
+
+[paper]
+strategy_config = "C:/algo-trading/engine/config/trend_crypto_inr.toml"   # or trend_crypto_btc.toml for BTC alone
+state_dir = "C:/algo-paper/crypto"
+data_dir = "C:/algo-paper/data/crypto_inr"
+broker = "sim"
+initial_capital = "1000000"   # placeholder (INR): put your mock amount in your own copy

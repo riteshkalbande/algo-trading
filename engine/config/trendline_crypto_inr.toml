@@ -1,0 +1,42 @@
+# Strategy T (trendline break-and-retest) on the INR crypto majors (spot, long-only). Pre-registered in
+# research/hypotheses/T_trendline_break_retest.md: run settings and costs are Strategy A's (trend_crypto_inr.toml),
+# strategy parameters are TrendlineConfig's defaults. Do not tune them after seeing results.
+
+[run]
+name = "T_trendline_crypto_inr"
+sleeves = ["T_trendline"]
+universe = "universe_crypto_inr.toml"
+data_dir = "../../data/crypto_inr"
+start = "2016-01-01"
+initial_capital = "1000000"   # ₹10 lakh
+fill = "next_open"            # decision at the 23:59:59 UTC close -> fill at the next 00:00 UTC open
+seed = 0
+benchmark = "BTC"
+
+[sizing]
+vol_target = 0.15
+idm = 1.5
+buffer_frac = 0.10
+vol_floor_ann = 0.05
+max_gross_leverage = 1.0
+allow_short = false           # spot only; perpetual shorts need funding-rate data (later milestone)
+
+[costs]
+schedule = "crypto_spot"
+default_half_spread_bps = "20"
+impact_coeff = 0.7
+taker_fee_rate = "0.002"      # typical Indian-venue spot taker fee; verify against yours
+gst_rate = "0.18"             # GST on the exchange fee
+tds_sell_rate = "0.01"        # 1 % TDS on every sell (Section 194S) from 2022-07-01
+tds_effective_from = "2022-07-01"
+tds_treatment = "receivable"  # tax prepayment, credited back after the financial year; "cost" to treat as lost
+tds_refund_month = 10
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"
+cash_rate_annual = "0"
+
+[risk]
+enabled = false               # sizing comes from the stop (1.5 % of NAV at risk); the M2 risk engine is off
+
+[strategy.trendline]
+exit_mode = "SR_TARGET"       # primary; the TRENDLINE_TRAIL run is the second trial

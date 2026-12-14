@@ -49,6 +49,7 @@ from ..oms import states as S
 from ..risk.gate import PreTradeGate
 from ..risk.limits import RiskLimits
 from ..strategies.riskband import RiskBandStrategy
+from ..strategies.trendline.adapter import TrendlineEngineStrategy
 from ..strategies.statarb import StatArbStrategy
 from ..strategies.trend import TrendStrategy
 from .bus import CMD_ORDERS, CTL_SYSTEM, EVT_ACCOUNT, EVT_ORDERS, EVT_RISK, Bus, SqliteBus
@@ -261,7 +262,7 @@ class ReplayBroker(SimBroker):
 
 
 def build_strategies(cfg: BacktestConfig, data: MarketData):
-    """The same construction as quant.backtest.runner.run_backtest (Strategies A, B, M; H is research-only)."""
+    """The same construction as quant.backtest.runner.run_backtest (Strategies A, B, M, T; H is research-only)."""
     ppy = get_calendar(data.calendar_name).periods_per_year
     if cfg.horizon is not None:
         raise PaperError("Strategy H failed its pre-registered test and is not paper-traded")
@@ -278,6 +279,8 @@ def build_strategies(cfg: BacktestConfig, data: MarketData):
             cfg = replace(cfg, calibration={"onchain_file": cfg.riskband.onchain_file,
                                             "onchain_sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
         strategy = RiskBandStrategy(cfg.riskband, onchain)
+    if cfg.trendline is not None:
+        strategy = TrendlineEngineStrategy(cfg.trendline, cfg.universe, cfg.sizing.allow_short, cfg.run.fill)
     statarb = StatArbStrategy(cfg.statarb, periods_per_year=ppy) if cfg.statarb is not None else None
     return cfg, strategy, statarb
 
@@ -418,7 +421,7 @@ class PaperRunner:
         if not res.decisions or res.decisions[-1]["session"] != session:
             raise PaperError(f"the engine took no decision on {session} (no fresh data?)")
         record = res.decisions[-1]
-        weight_mode = cfg.riskband is not None
+        weight_mode = cfg.riskband is not None or cfg.trendline is not None
         commands = []
         for o in sorted(eng.broker.pending, key=lambda x: x.client_order_id):
             coid = o.client_order_id if not retry else short_id(o.client_order_id, "retry", retry)

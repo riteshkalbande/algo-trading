@@ -120,6 +120,31 @@ class PaperSafetyTest(unittest.TestCase):
             self.assertGreater(counts["fills"], 0)
             L.bus.close()
 
+    def test_forecast_table_shows_each_symbol_and_filters(self):
+        import contextlib
+        import io
+
+        from quant.runtime.cli_paper import print_forecasts
+
+        with TempDir() as root:
+            L = PaperLoop(root, sessions=600)
+            for d in L.paper_days(1):
+                L.day(d)
+            record = list(Ledger(L.pcfg.state_dir / "ledger").rows("decisions"))[-1]["record"]
+            L.bus.close()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            n = print_forecasts(record)
+        self.assertEqual(n, len(record["instruments"]))
+        for sym in record["instruments"]:
+            self.assertIn(sym, out.getvalue())
+        one = sorted(record["instruments"])[0]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            n = print_forecasts(record, [one.lower(), "NOT_A_SYMBOL"])
+        self.assertEqual(n, 1)
+        self.assertIn("NOT_A_SYMBOL not in this strategy's universe", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

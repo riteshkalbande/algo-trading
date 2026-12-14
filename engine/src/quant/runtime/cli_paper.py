@@ -4,6 +4,7 @@
   gateway        run the gateway service (broker connection, OMS, gate, watchdog, reconciler); keep it running
   decide         after the close and a data refresh: today's decision -> orders (exits when the gateway answered)
   status         halts, heartbeats, account, working orders, last decisions
+  forecast       the latest decision's trend forecast per symbol (--symbol to pick one)
   halt / resume  operator controls (resume needs --reason)
   parity         nightly parity: replay every new decision and require byte-identical results
   verify-ledger  check every hash chain
@@ -35,7 +36,11 @@ def add_parser(sub) -> None:
     g.set_defaults(fn=cmd_gateway)
     d = cfg(ps.add_parser("decide"))
     d.add_argument("--retry", default="", help="resend today's decision under new order ids (after a watchdog cancel)")
+    d.add_argument("--symbol", action="append", help="show only this symbol's forecast (repeatable)")
     d.set_defaults(fn=cmd_decide)
+    f = cfg(ps.add_parser("forecast"))
+    f.add_argument("--symbol", action="append", help="show only this symbol (repeatable)")
+    f.set_defaults(fn=cmd_forecast)
     cfg(ps.add_parser("status")).set_defaults(fn=cmd_status)
     h = cfg(ps.add_parser("halt"))
     h.add_argument("--all", action="store_true", help="also cancel every working order")
@@ -109,6 +114,51 @@ def cmd_gateway(a) -> int:
             bus.close()
 
 
+def _trend_word(fc: float) -> str:
+    if fc >= 10:
+        return "strong uptrend"
+    if fc >= 2:
+        return "uptrend"
+    if fc > -2:
+        return "no clear trend"
+    if fc > -10:
+        return "downtrend"
+    return "strong downtrend"
+
+
+def print_forecasts(record: dict, symbols: list[str] | None = None) -> int:
+    """The decision's per-symbol view: trend forecast (-20..+20, 10 = an average-strength trend), annualised vol,
+    position held at the close and the target the orders move it to. Returns how many symbols were printed."""
+    inst = record.get("instruments", {})
+    wanted = {s.upper() for s in symbols} if symbols else None
+    missing = sorted(wanted - set(inst)) if wanted else []
+    print(f"forecasts at the {record['session']} close (-20 strong downtrend .. +20 strong uptrend; a trend signal, "
+          "not a price target):")
+    n = 0
+    for sym in sorted(inst):
+        if wanted and sym not in wanted:
+            continue
+        i, n = inst[sym], n + 1
+        fc, sig = i.get("forecast"), i.get("sigma_ann")
+        head = f"{fc:+6.1f}  {_trend_word(fc):16}" if fc is not None else f"{'n/a':>6}  {'(no forecast)':16}"
+        vol = f"vol {sig * 100:4.0f} %/yr" if sig else "vol   n/a    "
+        print(f"  {sym:12} {head} {vol}  held {i.get('held', '0'):>10} -> target {i.get('target', i.get('held', '0')):>10}")
+    for sym in missing:
+        print(f"  {sym:12} not in this strategy's universe")
+    return n
+
+
+def cmd_forecast(a) -> int:
+    from .paper import PaperState
+
+    pcfg = _load(a)
+    rows = list(PaperState(pcfg.state_dir).ledger.rows("decisions"))
+    if not rows:
+        print("no decision yet: run `quant paper decide` first")
+        return 1
+    return 0 if print_forecasts(rows[-1]["record"], a.symbol) else 1
+
+
 def cmd_decide(a) -> int:
     from .paper import PaperRunner, open_bus
 
@@ -120,6 +170,7 @@ def cmd_decide(a) -> int:
         bus.close()
     print(f"decision {res.decision_id} for session {res.session} (data {res.data_snapshot[:12]}, breaker {res.breaker or 'n/a'})")
     print(f"account cash {res.account['cash']}, positions {res.account['positions'] or 'none'}")
+    print_forecasts(res.record, a.symbol)
     if not res.commands:
         print("no orders")
     bad = 0

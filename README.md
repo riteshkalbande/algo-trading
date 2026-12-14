@@ -1,4 +1,4 @@
-# algo-trading — M1 deterministic backtester + Strategy A (trend); M2 risk engine, regime, Strategy B, validation; crypto trend presets; M3 paper-trading runtime
+# algo-trading — M1 deterministic backtester + Strategy A (trend); M2 risk engine, regime, Strategy B, validation; crypto trend presets; M3 paper-trading runtime; Strategy T (trendline break-and-retest, untested on real data)
 
 Blueprint: [ARCHITECTURE_AND_STRATEGIES.md](ARCHITECTURE_AND_STRATEGIES.md). M1 choices: **15 % vol target**, CSV loader +
 optional free Yahoo fetch, Postgres/Timescale via docker-compose (file results by default), and three markets, each a
@@ -35,6 +35,9 @@ engine/src/quant/
   strategies/riskband/ Strategy M (research, failed vs plain DCA): 0-1 price-only BTC risk score (expanding log-log
                        regression residual, SMA50/350, Mayer multiple; percentile ranks), weekly band DCA, tranche
                        scale-out, FIFO "never sell at a loss" tax guard; plain_dca / lump_sum benchmark modes
+  strategies/trendline/ Strategy T (pre-registered, not yet backtested on real data): multi-timeframe trendlines
+                       (1M/1W over 1D), fractal pivots, zero-intersection rule, ATR touch scoring, break -> retest ->
+                       confirm state machine, stop at the opposing line, S/R-cluster target or trendline trail
   strategies/statarb/  Strategy B: Engle-Granger pairs within groups, BH-FDR, OU half-life, z-score rules; simulated
                        Engle-Granger null table (eg_null_t252.json, regenerate with `python -m quant gen-eg-table`)
   regime/ (M2)         detector.py: vol percentile, breadth, average correlation, forward-filtered 2-state HMM with
@@ -58,7 +61,7 @@ engine/src/quant/
   runtime/ (M3)        bus.py (SQLite / Redis Streams), gateway.py, paper.py (runner, replay broker), parity.py,
                        feed.py, scenarios.py (conformance runner), cli_paper.py (`quant paper ...`)
 engine/config/         universe + run configs (TOML); paper/*.example.toml (copy outside the repo and fill in)
-engine/tests/          187 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
+engine/tests/          224 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
                        risk engine (Ledoit-Wolf vs the paper's formula, breakers, gate, 5 000-scenario property test),
                        regime (HMM look-ahead exit test), Strategy B, validation statistics, two-sleeve engine,
                        trend presets and compare; M3: OMS, ledger, bus, conformance scenarios, paper loop, parity,
@@ -95,10 +98,12 @@ python -m quant riskband --config config/riskband_crypto_btc_v3.toml  # v3 (froz
 python ../research/scripts/riskband_forward.py    # weekly v3 forward-test status + append-only decision log
 python -m quant riskband --config config/riskband_crypto_btc.toml # Strategy M: today's risk score + band DCA vs plain DCA
                                                                  # vs lump sum (also riskband_crypto_eth; --base-fracs)
+python -m quant backtest --config config/trendline_us_etf.toml   # Strategy T (also trendline_nse_etf, trendline_crypto_inr;
+                                                                 # --trendline-exit-mode TRENDLINE_TRAIL is the 2nd trial)
 python -m quant backtest --config config/trend_crypto_btc.toml --preset v3_breakout   # needs a matching calibration
 python -m quant validate --config config/trend_us_etf.toml        # promotion report (about 12 backtests)
 python -m quant paper conformance                                 # M3: the 20 OMS scenarios against the simulated venue
-python -m quant paper init|gateway|decide|status|halt|resume|parity|verify-ledger --config C:/algo-paper/<paper>.toml
+python -m quant paper init|gateway|decide|status|forecast|halt|resume|parity|verify-ledger --config C:/algo-paper/<paper>.toml
 ```
 
 Database (optional): `docker compose -f infra/docker-compose.yml up -d`, `pip install -e .[db]`, then
@@ -451,6 +456,31 @@ cycle, all cash is invested by the time the score reaches 0.5 (`deploy_by_half =
 
 Not promoted; `quant riskband` prints the current score and band.
 
+## Strategy T: trendline break-and-retest (built 2026-12-15, not yet tested)
+
+Pre-registration: `research/hypotheses/T_trendline_break_retest.md` (written before any backtest; 6 trials = 3 markets x
+SR_TARGET primary / TRENDLINE_TRAIL). Code: `engine/src/quant/strategies/trendline/` (pure, no I/O) plus
+`risk/stop_sizing.py`; tests in `engine/tests/test_trendline.py`.
+
+* **Lines.** Fractal pivots (k = 3) on each timeframe, scanned top-down (1M, 1W, then the 1D execution bars). A line
+  joins two pivots and is valid only if no bar between its first anchor and now crosses it, wicks included, checked on
+  the daily bars. Touches within 0.1 ATR rank lines; a steeper line anchored at the previous line's last pivot is kept
+  as a continuation. Higher-timeframe bars are used only once their period has closed.
+* **Entries.** On a daily close: IDLE -> BROKEN (close beyond the line) -> RETESTING (a wick back within 0.25 ATR of
+  the line, within 15 bars) -> CONFIRMED (that bar closes on the break side), or back to IDLE on a close inside.
+  Broken lines live 60 bars, at most 12 a timeframe. Entry at the next bar's open (NSE: next close, as Strategy A).
+* **Stop and size.** Stop beyond the nearest unbroken opposing line, or the counter-line through the last swing and the
+  retest extreme, ± 0.25 ATR. Quantity = floor(equity x 1.5 % / (|entry - stop| x multiplier)) in whole lots, capped at
+  100 % of NAV notional; a single lot is taken only if it risks at most 2 %, otherwise the trade is skipped.
+* **Exits.** `SR_TARGET`: the nearest horizontal pivot cluster giving reward/risk >= 1.5, front-run by 2 ticks.
+  `TRENDLINE_TRAIL`: trail along the counter-line (redrawn through each higher low / lower high), exit at the next
+  open after a close across it. The stop never loosens.
+* **Engine deviations.** The engine has daily bars and market-on-open / market-on-close orders only, so a stop or target
+  touched during a day exits at the next fill, not at the level (the strategy logs the level it would have used).
+  It sizes from its own stop, so its configs run with `[risk] enabled = false`; the loader refuses otherwise.
+
+No real-data backtest has been run yet, so there are no results and nothing is promoted.
+
 ## Milestone 3 — risk-guarded paper trading (built 2026-12-14)
 
 Owner's choices: broker = **Interactive Brokers paper account**; the order state machine **in Python first** (the Node
@@ -516,11 +546,30 @@ hosting = the owner's own PC, run from a folder outside OneDrive.
 6. After each US close (08:00 IST works: the close is at 02:30 IST, the opening-auction cut-off at 19:58 IST): refresh the
    data, run `paper decide`, and `paper parity` afterwards. `infra/windows/register_paper_tasks.ps1` registers the gateway
    and both daily jobs as scheduled tasks (run it yourself; it changes your Task Scheduler).
-7. Day to day: `paper status`, `paper halt [--all] --reason ...`, `paper resume --reason ...`, `paper verify-ledger`.
+7. Day to day: `paper status`, `paper forecast [--symbol X]`, `paper halt [--all] --reason ...`,
+   `paper resume --reason ...`, `paper verify-ledger`.
 
 Without an IB account, `broker = "sim"` (`paper_sim.example.toml`) runs the same pipeline against the simulated venue,
 which settles at the next session's bar with the backtest's costs. That is also the way to paper-trade the INR crypto
 configs, which IB can't trade.
+
+### Mock runs on the simulated venue: crypto, NSE ETFs, your own NSE stocks
+
+One state folder, config and gateway per run; each needs its own data folder. Examples in `engine/config/paper/`:
+
+| Run | Copy to `C:\algo-paper\` | Data refresh (`fetch-yahoo --universe ... --out ...`) | Decide at |
+|---|---|---|---|
+| 8 INR crypto majors | `paper_crypto_sim.example.toml` | `config/universe_crypto_inr.toml` -> `data/crypto_inr` | daily, after 05:30 IST (00:00 UTC close) |
+| NSE cash ETFs | `paper_nse_etf_sim.example.toml` | `config/universe_nse_etf.toml` -> `data/nse` | Mon-Fri evening, e.g. 18:00 IST |
+| your NSE stocks | `paper_nse_stock_sim.example.toml` + `trend_nse_stock.example.toml` + `universe_nse_stock.example.toml` | your `universe_nse_stock.toml` -> `data/nse_stock` | Mon-Fri evening |
+
+`paper decide` prints every symbol's trend forecast (-20 strong downtrend .. +20 strong uptrend; 10 is an
+average-strength trend), its volatility, the position held and the target; `paper forecast --symbol BTC` shows one
+symbol from the latest decision. The forecast is a trend-following signal, not a price prediction. The strategy is
+long-only here, so a negative forecast means no position, and a symbol is capped at 15 % of the account (BTC 40 %).
+Strategy A didn't pass promotion on NSE or crypto (M2), so treat a mock run as a test of the machinery and of
+the signals' behaviour, not as evidence of an edge. For several runs on one PC, `register_paper_tasks.ps1` takes
+`-Name` and `-Days` (examples in its header).
 
 **Not yet tested against a real TWS session.** The IB adapter is tested against a fake IB object (paper guard, order and
 event mapping, resends, rate errors, reconciliation queries). Its first real paper day is the real test: watch the first
@@ -534,7 +583,8 @@ yet (the SQLite bus is the default). Which strategy to paper-trade is the owner'
 * The gateway's fat-finger and ADV checks use the engine's reference values carried in the command (`risk_ref`); price,
   NAV and positions come from the broker. The Node gateway should compute its own references from market data.
 * Weight-mode strategies (Strategy M riskband, H) carry no fat-finger reference, and their target sizes can exceed the
-  gate's per-symbol caps: paper-trading v3 needs an explicit `[limits]` decision first.
+  gate's per-symbol caps: paper-trading v3 needs an explicit `[limits]` decision first. Strategy T is the same: a
+  stop-sized entry can be up to 100 % of NAV in one name, which the default gate (15 % a symbol, 30 % an order) rejects.
 * One strategy per paper account and state folder; the account may hold only that strategy's universe. A session with no
   recorded account snapshot (PC off) is derived from the previous snapshot plus booked fills, and flagged.
 * The simulated venue ignores dividends, borrow and interest (the backtest charges them); IB books its own.

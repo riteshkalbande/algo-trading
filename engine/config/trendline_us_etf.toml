@@ -1,0 +1,39 @@
+# Strategy T (trendline break-and-retest) on the US ETF universe (USD). Pre-registered in
+# research/hypotheses/T_trendline_break_retest.md: run settings and costs are Strategy A's (trend_us_etf.toml),
+# strategy parameters are TrendlineConfig's defaults. Do not tune them after seeing results.
+
+[run]
+name = "T_trendline_us_etf"
+sleeves = ["T_trendline"]
+universe = "universe_us_etf.toml"
+data_dir = "../../data/yahoo"
+start = "2005-01-03"          # instruments join once they have 256 bars of history
+initial_capital = "100000"
+fill = "next_open"            # decision on close t -> market-on-open t+1
+seed = 0
+benchmark = "SPY"
+
+[sizing]
+vol_target = 0.15
+idm = 1.5
+buffer_frac = 0.10
+vol_floor_ann = 0.02
+max_gross_leverage = 2.0
+allow_short = true
+
+[costs]
+commission_per_share = "0.005"
+commission_min = "1.00"
+commission_max_pct = "0.01"
+default_half_spread_bps = "2"
+impact_coeff = 0.7
+sec_fee_rate = "0.0000278"
+borrow_rate_annual = "0.0030"
+margin_rate_annual = "0.0550"
+cash_rate_annual = "0"
+
+[risk]
+enabled = false               # sizing comes from the stop (1.5 % of NAV at risk); the M2 risk engine is off
+
+[strategy.trendline]
+exit_mode = "SR_TARGET"       # primary; the TRENDLINE_TRAIL run is the second trial

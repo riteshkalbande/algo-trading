@@ -18,6 +18,7 @@ from ..execution.simbroker import SimBroker
 from ..core.hashing import hash_obj
 from ..strategies.horizon import HorizonStrategy, calibrate_horizon
 from ..strategies.riskband import RiskBandStrategy
+from ..strategies.trendline.adapter import TrendlineEngineStrategy
 from ..strategies.statarb import StatArbStrategy
 from ..strategies.trend import TrendStrategy
 from .config import BacktestConfig
@@ -61,6 +62,8 @@ def run_backtest(cfg: BacktestConfig, out_root: Path | None = None, data: Market
             cfg = replace(cfg, calibration={"onchain_file": cfg.riskband.onchain_file,
                                             "onchain_sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
         strategy = RiskBandStrategy(cfg.riskband, onchain)
+    if cfg.trendline is not None:
+        strategy = TrendlineEngineStrategy(cfg.trendline, cfg.universe, cfg.sizing.allow_short, cfg.run.fill)
     statarb = StatArbStrategy(cfg.statarb, periods_per_year=ppy) if cfg.statarb is not None else None
     broker = SimBroker(cfg.run.initial_capital, cfg.costs)
     snap = snapshot_hash(data)

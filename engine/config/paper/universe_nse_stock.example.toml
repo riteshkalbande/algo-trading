@@ -1,0 +1,23 @@
+# Your own NSE stock list for a mock paper run. Copy to C:/algo-paper/universe_nse_stock.toml, next to
+# trend_nse_stock.toml. Add one [[instrument]] block per stock: `symbol` is your name for it, `data_symbol` is
+# Yahoo's ticker (NSE symbol + ".NS"). Stocks pay 0.1 % STT on buys and sells (the strategy config's default).
+# With the owner's risk limits each stock is capped at 15 % of the account, so a one-stock run stays mostly in cash.
+
+[universe]
+name = "nse_stock_mock"
+calendar = "XNSE"
+currency = "INR"
+
+[[instrument]]
+symbol = "RELIANCE"
+data_symbol = "RELIANCE.NS"
+sector = "equity_in_large"
+half_spread_bps = 3.0          # rough half bid-ask spread; liquid large caps ~2-5 bps
+description = "Reliance Industries (example)"
+
+# [[instrument]]
+# symbol = "TCS"
+# data_symbol = "TCS.NS"
+# sector = "equity_in_it"
+# half_spread_bps = 3.0
+# description = "Tata Consultancy Services"

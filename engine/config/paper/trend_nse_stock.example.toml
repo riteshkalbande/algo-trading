@@ -1,0 +1,77 @@
+# Strategy A on your own NSE stock list (universe_nse_stock.toml, same folder). Copy both files to C:/algo-paper/.
+# Same parameters and risk limits as trend_nse_etf.toml; nothing here was fitted to stocks.
+# Fetch: python -m quant fetch-yahoo --universe C:/algo-paper/universe_nse_stock.toml --out C:/algo-paper/data/nse_stock --start 2002-01-01
+
+[run]
+name = "A_trend_nse_stock"
+universe = "universe_nse_stock.toml"
+data_dir = "data/nse_stock"            # the paper config's data_dir overrides this
+start = "2010-01-04"          # Yahoo NSE history starts 2009-01-02; one year of warm-up
+initial_capital = "1000000"   # ₹10 lakh
+fill = "next_close"           # NSE's official close is a 30-min VWAP; thin-ETF opening prints are unreliable
+seed = 0
+benchmark = "RELIANCE"          # any symbol in your universe
+
+[strategy.trend]
+tsmom_lookback = 252
+
+[sizing]
+vol_target = 0.15
+idm = 1.5
+buffer_frac = 0.10
+vol_floor_ann = 0.02
+max_gross_leverage = 1.0      # delivery trades are fully paid; margin funding (MTF) is not assumed
+allow_short = false           # no overnight shorts in the cash segment
+
+[costs]
+schedule = "nse_equity_delivery"
+default_half_spread_bps = "10"
+impact_coeff = 0.7
+brokerage_rate = "0"          # discount-broker delivery: zero brokerage
+brokerage_max_per_order = "20"
+dp_charge_per_sell = "15.93"
+stt_buy_rate = "0.001"        # 0.1 % delivery STT on stocks
+stt_sell_rate = "0.001"
+exchange_txn_rate = "0.0000297"
+sebi_rate = "0.000001"
+stamp_buy_rate = "0.00015"
+gst_rate = "0.18"
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"   # only if cash dips below zero from costs
+cash_rate_annual = "0"        # idle cash earns nothing here (pessimistic: a liquid ETF would earn ~6-7 %)
+
+# M2 risk engine (blueprint §2.1-2.2). Thresholds are the owner's paper-trading limits; see quant/risk/limits.py.
+[risk]
+enabled = true
+max_gross = 1.0              # cash delivery account
+max_net = 1.0
+max_symbol_gross = 0.15        # owner range 10-15%
+max_sector_gross = 0.35
+max_position_risk = 0.01       # owner range 0.5-1%: loss at a 2-sigma daily stop
+stop_k = 2.0
+fat_finger_mult = 2.0
+max_order_notional = 0.30
+max_adv_frac = 0.01
+max_orders_per_min = 10
+duplicate_window_s = 5.0
+max_data_age_s = 10.0
+max_spread_bps = 50.0          # checked only against live quotes; backtests have none
+daily_soft_loss = 0.02
+daily_hard_loss = 0.03         # owner range 2-3%: flatten all and halt
+weekly_loss = 0.06
+max_drawdown = 0.10            # owner range 8-10% from the high-water mark
+simulated_rearm_sessions = 5
+
+[portfolio]
+vol_control = true
+stress_blend = 0.5
+corr_window = 252
+corr_min_obs = 126
+corr_refresh = 21
+# validated_sharpe must come from an earlier out-of-sample validation run (it sets the quarter-Kelly vol cap).
+# [portfolio.sleeves.A_trend]
+# validated_sharpe = 0.3
+
+# M2 regime module: labels every session and throttles sleeve risk budgets (Strategy A is never throttled).
+[regime]
+enabled = true

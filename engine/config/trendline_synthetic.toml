@@ -1,0 +1,22 @@
+# Strategy T (trendline break-and-retest) on the seeded synthetic data: smoke tests only.
+# research/hypotheses/T_trendline_break_retest.md; parameters are TrendlineConfig's defaults.
+
+[run]
+name = "T_trendline_synthetic"
+universe = "universe_synthetic.toml"
+data_dir = "../../data/synthetic"
+start = "2001-03-01"
+initial_capital = "100000"
+fill = "next_open"
+seed = 7
+sleeves = ["T_trendline"]
+
+[sizing]
+allow_short = true
+max_gross_leverage = 1.0
+
+[risk]
+enabled = false               # sizing comes from the stop (1.5 % of NAV at risk); the M2 risk engine is off
+
+[strategy.trendline]
+exit_mode = "SR_TARGET"       # or TRENDLINE_TRAIL

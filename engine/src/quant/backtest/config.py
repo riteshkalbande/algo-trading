@@ -26,6 +26,7 @@ from ..strategies.horizon import HorizonConfig
 from ..strategies.riskband import RiskBandConfig
 from ..strategies.statarb import StatArbConfig
 from ..strategies.trend import TrendConfig, apply_preset
+from ..strategies.trendline import TrendlineConfig
 
 FILL_MODES = ("next_open", "next_close")
 
@@ -69,6 +70,7 @@ class BacktestConfig:
     horizon: HorizonConfig | None = None
     tax: TaxConfig = TaxConfig()
     riskband: RiskBandConfig | None = None
+    trendline: TrendlineConfig | None = None
 
     def resolved(self) -> dict:
         extra = {}
@@ -80,7 +82,8 @@ class BacktestConfig:
             "strategy": {**({"A_trend": self.trend.to_dict()} if "A_trend" in self.run.sleeves else {}),
                          **({"B_statarb": self.statarb.to_dict()} if self.statarb is not None else {}),
                          **({"H_horizon": self.horizon.to_dict()} if self.horizon is not None else {}),
-                         **({"M_riskband": self.riskband.to_dict()} if self.riskband is not None else {})},
+                         **({"M_riskband": self.riskband.to_dict()} if self.riskband is not None else {}),
+                         **({"T_trendline": self.trendline.to_dict()} if self.trendline is not None else {})},
             "sizing": self.sizing.to_dict(),
             "costs": self.costs.to_dict(),
             "calibration": self.calibration,
@@ -166,13 +169,21 @@ def load_config(path: Path, overrides: dict | None = None) -> BacktestConfig:
         train_end=train_end,
         sleeves=tuple(r.get("sleeves", ["A_trend"])),
     )
-    solo = {"H_horizon", "M_riskband"}
+    solo = {"H_horizon", "M_riskband", "T_trendline"}
     unknown_sleeves = set(run.sleeves) - {"A_trend", "B_statarb"} - solo
     if unknown_sleeves or not run.sleeves:
-        raise ValueError(f"run.sleeves must be a non-empty subset of A_trend, B_statarb, H_horizon, M_riskband "
-                         f"(got {list(run.sleeves)})")
+        raise ValueError(f"run.sleeves must be a non-empty subset of A_trend, B_statarb, H_horizon, M_riskband, "
+                         f"T_trendline (got {list(run.sleeves)})")
     if solo & set(run.sleeves) and len(run.sleeves) > 1:
-        raise ValueError("H_horizon and M_riskband run on their own (e.g. run.sleeves = [\"M_riskband\"])")
+        raise ValueError("H_horizon, M_riskband and T_trendline run on their own (e.g. run.sleeves = [\"M_riskband\"])")
+    trendline_cfg = None
+    if "T_trendline" in run.sleeves:
+        trendline_cfg = TrendlineConfig.from_dict(dict(raw.get("strategy", {}).get("trendline", {})))
+        if "trendline_exit_mode" in overrides:
+            trendline_cfg = TrendlineConfig.from_dict({**trendline_cfg.to_dict(),
+                                                       "exit_mode": overrides["trendline_exit_mode"]})
+        if RiskLimits.from_dict(risk_d).enabled:
+            raise ValueError("T_trendline sizes from its stop (exact quantities): run it with [risk] enabled = false")
     riskband_cfg = None
     if "M_riskband" in run.sleeves:
         rd = dict(raw.get("strategy", {}).get("riskband", {}))
@@ -212,4 +223,5 @@ def load_config(path: Path, overrides: dict | None = None) -> BacktestConfig:
         horizon=horizon_cfg,
         tax=tax_cfg,
         riskband=riskband_cfg,
+        trendline=trendline_cfg,
     )

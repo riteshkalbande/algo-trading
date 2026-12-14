@@ -1,0 +1,15 @@
+# Mock paper run: Strategy A on the NSE cash ETFs, simulated venue (no broker account needed).
+# Copy to C:/algo-paper/paper_nse_etf.toml (outside the repo) and set initial_capital to your mock amount.
+#
+# Each trading day after the close and Yahoo's update, e.g. 18:00 IST:
+#   python -m quant fetch-yahoo --universe config/universe_nse_etf.toml --out C:/algo-paper/data/nse --start 2002-01-01
+#   python -m quant paper decide   --config C:/algo-paper/paper_nse_etf.toml    (prints each ETF's forecast + orders)
+#   python -m quant paper parity   --config C:/algo-paper/paper_nse_etf.toml
+# Orders are market-on-close: they fill at the next session's close, which the next evening's data refresh brings.
+
+[paper]
+strategy_config = "C:/algo-trading/engine/config/trend_nse_etf.toml"
+state_dir = "C:/algo-paper/nse_etf"
+data_dir = "C:/algo-paper/data/nse"
+broker = "sim"
+initial_capital = "1000000"   # placeholder (INR)

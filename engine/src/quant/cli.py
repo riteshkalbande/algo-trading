@@ -46,6 +46,8 @@ def cmd_backtest(a) -> int:
         overrides["data_dir"] = a.data_dir
     if a.preset:
         overrides["preset"] = a.preset
+    if a.trendline_exit_mode:
+        overrides["trendline_exit_mode"] = a.trendline_exit_mode
     cfg = load_config(Path(a.config), overrides)
     out = run_backtest(cfg, Path(a.out))
     _print_summary(out)
@@ -292,6 +294,8 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--cost-multiplier", type=float)
     b.add_argument("--persist", choices=["files", "pg"], default="files")
     b.add_argument("--preset", help="Strategy A preset: baseline, v2_fast or v3_breakout (needs a matching calibration)")
+    b.add_argument("--trendline-exit-mode", choices=["SR_TARGET", "TRENDLINE_TRAIL"],
+                   help="Strategy T exit mode (overrides [strategy.trendline] exit_mode)")
     b.set_defaults(fn=cmd_backtest)
 
     r = sub.add_parser("reproduce")
@@ -376,7 +380,16 @@ def main(argv: list[str] | None = None) -> int:
     add_paper(sub)
 
     a = p.parse_args(argv)
-    return a.fn(a)
+    from .runtime.paper import PaperError
+
+    try:
+        return a.fn(a)
+    except FileNotFoundError as e:  # a mistyped or not-yet-copied config/universe path: one line, not a traceback
+        print(f"error: file not found: {e.filename}", file=sys.stderr)
+        return 2
+    except PaperError as e:  # a paper-run refusal (stale data, unreconciled account, ...): the message is the point
+        print(f"paper: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

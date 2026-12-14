@@ -1,0 +1,16 @@
+# Mock paper run: Strategy A on your own NSE stocks, simulated venue. Copy to C:/algo-paper/paper_nse_stock.toml,
+# together with trend_nse_stock.example.toml -> C:/algo-paper/trend_nse_stock.toml and
+# universe_nse_stock.example.toml -> C:/algo-paper/universe_nse_stock.toml (edit the stock list there).
+#
+# Each trading day, e.g. 18:00 IST:
+#   python -m quant fetch-yahoo --universe C:/algo-paper/universe_nse_stock.toml --out C:/algo-paper/data/nse_stock --start 2002-01-01
+#   python -m quant paper decide   --config C:/algo-paper/paper_nse_stock.toml
+#   python -m quant paper forecast --config C:/algo-paper/paper_nse_stock.toml --symbol RELIANCE
+# Changing the stock list later changes the strategy, so start a new state_dir for it.
+
+[paper]
+strategy_config = "C:/algo-paper/trend_nse_stock.toml"
+state_dir = "C:/algo-paper/nse_stock"
+data_dir = "C:/algo-paper/data/nse_stock"
+broker = "sim"
+initial_capital = "1000000"   # placeholder (INR)

@@ -59,7 +59,8 @@ reconcile_interval_s = 30
 
 
 class PaperLoop:
-    def __init__(self, root: Path, sessions: int = 700, seed: int = 7, chaos_bus: bool = False) -> None:
+    def __init__(self, root: Path, sessions: int = 700, seed: int = 7, chaos_bus: bool = False,
+                 strategy_toml: str = STRATEGY, paper_extra: str = "") -> None:
         self.root = root
         self.full = synth_dataset(root, seed=seed, sessions=sessions, with_actions=False)
         self.live = root / "live"
@@ -67,9 +68,10 @@ class PaperLoop:
         self.rows = {s: (self.full / f"{s}.csv").read_text(encoding="utf-8").splitlines() for s in SYMBOLS}
         self.cal = get_calendar("XNYS")
         strat = root / "strategy.toml"
-        strat.write_text(STRATEGY.format(universe=UNIVERSE.as_posix(), data=self.live.as_posix()), encoding="utf-8")
+        strat.write_text(strategy_toml.format(universe=UNIVERSE.as_posix(), data=self.live.as_posix()), encoding="utf-8")
         paper = root / "paper.toml"
-        paper.write_text(PAPER.format(strategy=strat.as_posix(), state=(root / "state").as_posix()), encoding="utf-8")
+        paper.write_text(PAPER.format(strategy=strat.as_posix(), state=(root / "state").as_posix()) + paper_extra,
+                         encoding="utf-8")
         self.pcfg = PaperConfig.load(paper)
         self.sessions = sorted(dt.date.fromisoformat(r[:10]) for r in self.rows[SYMBOLS[0]][1:])
         self.clock = ManualClock(dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc))

@@ -17,6 +17,9 @@ rate limiter, reconciler, watchdog, halts), SQLite/Redis bus, simulated venue, I
 replays the unchanged backtest engine against the real account, nightly parity, 20 conformance scenarios, chaos tests.
 Its exit criterion of 2+ weeks continuous paper trading is the owner's run (README "Milestone 3"); the IB adapter is
 untested against a real TWS session. Which strategy to paper-trade is still the owner's call. M4–M5 not started.
+Strategy T (trendline break-and-retest, `strategies/trendline/`, `risk/stop_sizing.py`, 2026-12-15) is pre-registered
+(`research/hypotheses/T_trendline_break_retest.md`, 6 trials) and not yet backtested on real data; its parameters are
+`TrendlineConfig`'s defaults, fixed before testing. It sizes from its stop, so it runs with `[risk] enabled = false`.
 
 ## Hard rules
 
@@ -70,7 +73,7 @@ untested against a real TWS session. Which strategy to paper-trade is still the 
 
 ```powershell
 $env:PYTHONPATH = "src"
-python -m unittest discover -s tests -t .          # 187 tests, ~90 s; run before every commit
+python -m unittest discover -s tests -t .          # 224 tests, ~110 s; run before every commit
 python -m quant backtest --config config/trend_us_etf.toml   # also trend_nse_etf.toml, trend_crypto_inr.toml
 python -m quant backtest --config config/trend_us_etf.toml --cost-multiplier 2
 python -m quant backtest --config config/statarb_us_etf.toml        # Strategy B; also portfolio_us_etf.toml (A+B)
@@ -83,7 +86,7 @@ python -m quant riskband --config config/riskband_crypto_btc_v3.toml   # frozen 
 python ../research/scripts/riskband_forward.py     # weekly after Sunday's close + data refresh: v3 forward-test log
 python -m quant calibrate --config X --preset v2_fast --train-end D --out config/calibration/Y.json
 python -m quant paper conformance                 # M3: 20 OMS scenarios against the simulated venue
-python -m quant paper decide --config C:/algo-paper/<x>.toml   # also init, gateway, status, halt, resume, parity, verify-ledger
+python -m quant paper decide --config C:/algo-paper/<x>.toml   # also init, gateway, status, forecast, halt, resume, parity, verify-ledger
 ```
 
 A preset changes the rule set, so it needs its own calibration: `load_config` refuses a calibration file without
@@ -96,7 +99,7 @@ Fetching data, the optional Postgres setup and `reproduce` are in the README. Th
 
 `engine/src/quant/`: `core` (clock, events, point-in-time view, money, hashing), `data` (calendars XNYS/XNSE/24x7,
 loader, Yahoo fetch, Coin Metrics fetch, repair), `features`, `strategies/trend` (+ `presets.py`), `strategies/horizon` (Strategy H, weight-mode `Forecast.target_weight`, risk
-engine off), `strategies/riskband` (Strategy M, exact `Forecast.target_qty`), `strategies/statarb` (pairs, Engle-Granger null table
+engine off), `strategies/riskband` (Strategy M, exact `Forecast.target_qty`), `strategies/trendline` (Strategy T, stop-sized `target_qty`), `strategies/statarb` (pairs, Engle-Granger null table
 fixture), `regime` (detector, HMM), `portfolio` (sizing, covariance, allocator), `risk` (limits, breakers, constrain,
 gate), `validation` (stats, cv, promote), `execution` (cost schedules
 us_equity / nse_equity_delivery / crypto_spot, SimBroker with TDS receivable), `backtest` (+ `compare.py`, `tax.py`), `persistence/pg.py`, and M3's `oms` (states, ledger, order manager, rate limiter,
