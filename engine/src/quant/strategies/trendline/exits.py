@@ -81,13 +81,14 @@ def initial_stop(side: int, x: float, retest_bar: OHLC, opposing: list[Trendline
 class TrendlineTrail:
     """Trailing stop along the opposing trendline (TRENDLINE_TRAIL).
 
-    Each bar the stop moves to line(x) ∓ wick_buffer and never loosens. When a new swing low higher than the line's
-    last anchor is confirmed (a lower swing high for a short), the line is redrawn through the last anchor and the new
-    pivot, if no bar in between crosses it. A close across the line is an exit signal."""
+    Each bar the stop moves to line(x) ∓ wick_buffer and never loosens. When a new swing low is confirmed (a swing
+    high for a short), the line is redrawn through it and the most recent earlier anchor (the stop line's anchors and
+    every swing low since entry) that lies below it and gives a line no bar crosses. The redraw is kept only if it is
+    at least as tight as the current line at this bar. A close across the line is an exit signal."""
 
     def __init__(self, side: int, stop: float, line: Trendline | None, wick_buffer: float) -> None:
         self.side, self.stop, self.line, self.wick_buffer = side, stop, line, wick_buffer
-        self.anchor: tuple[float, float] | None = (line.x2, line.y2) if line is not None else None
+        self.anchors: list[tuple[float, float]] = [(line.x1, line.y1), (line.x2, line.y2)] if line is not None else []
 
     def closed_across(self, bar: OHLC) -> bool:
         if self.line is None:
@@ -97,19 +98,20 @@ class TrendlineTrail:
     def update(self, bar: OHLC, new_pivots: list[Pivot], fine: FineBars, wick_buffer: float) -> None:
         self.wick_buffer = wick_buffer
         want = "L" if self.side > 0 else "H"
+        kind = UP if self.side > 0 else DOWN
         for p in new_pivots:
             if p.kind != want:
                 continue
-            if self.anchor is None:
-                self.anchor = (p.x, p.price)
-                continue
-            ax, ay = self.anchor
-            if p.x <= ax or self.side * (p.price - ay) <= 0:  # not a higher low (lower high)
-                continue
-            kind = UP if self.side > 0 else DOWN
-            ln = Trendline("trail", kind, ax, ay, p.x, p.price, p.index, created_x=bar.x)
-            if is_valid(ln, fine):
-                self.line, self.anchor = ln, (p.x, p.price)
+            for ax, ay in reversed(self.anchors):
+                if ax >= p.x or self.side * (p.price - ay) <= 0:  # needs a lower low (higher high) before it
+                    continue
+                ln = Trendline("trail", kind, ax, ay, p.x, p.price, p.index, created_x=bar.x)
+                if not is_valid(ln, fine):
+                    continue
+                if self.line is None or self.side * (ln.value(bar.x) - self.line.value(bar.x)) >= 0:
+                    self.line = ln
+                break
+            self.anchors.append((p.x, p.price))
         if self.line is not None:
             cand = self.line.value(bar.x) - self.side * self.wick_buffer
             if self.side * (cand - self.stop) > 0:

@@ -1,0 +1,43 @@
+# Strategy T (trendline break-and-retest) on BTC alone, INR venue. Addendum trials 7-8 of
+# research/hypotheses/T_trendline_break_retest.md, registered before the first run: run settings and costs are
+# Strategy A's BTC config (trend_crypto_btc.toml); strategy parameters are TrendlineConfig's defaults. Do not tune.
+
+[run]
+name = "T_trendline_btc"
+sleeves = ["T_trendline"]
+universe = "universe_crypto_btc.toml"
+data_dir = "../../data/crypto_inr"
+start = "2016-12-12"          # data from 2014; 365-bar warm-up, then the same window as the variant study
+initial_capital = "1000000"   # ₹10 lakh
+fill = "next_open"            # decision at the 23:59:59 UTC close -> fill at the next 00:00 UTC open
+seed = 0
+benchmark = "BTC"
+
+[sizing]
+max_gross_leverage = 1.0      # spot, fully paid
+allow_short = false           # spot only
+
+[costs]
+schedule = "crypto_spot"
+default_half_spread_bps = "20"
+impact_coeff = 0.7
+taker_fee_rate = "0.002"      # typical Indian-venue spot taker fee; verify against yours
+gst_rate = "0.18"             # GST on the exchange fee
+tds_sell_rate = "0.01"        # 1 % TDS on every sell (Section 194S) from 2022-07-01
+tds_effective_from = "2022-07-01"
+tds_treatment = "receivable"  # tax prepayment, credited back after the financial year; "cost" to treat as lost
+tds_refund_month = 10
+borrow_rate_annual = "0"
+margin_rate_annual = "0.18"
+cash_rate_annual = "0"
+
+# M2 risk engine (blueprint §2.1-2.2). Thresholds are the owner's paper-trading limits; see quant/risk/limits.py.
+
+[tax]
+regime = "crypto_in"          # after-tax view only (31.2 % on each sale's gain, no loss set-off); pre-tax results unchanged
+
+[risk]
+enabled = false               # sizing comes from the stop (1.5 % of NAV at risk); the M2 risk engine is off
+
+[strategy.trendline]
+exit_mode = "SR_TARGET"       # primary; --trendline-exit-mode TRENDLINE_TRAIL is the second trial

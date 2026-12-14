@@ -54,8 +54,9 @@ class TrendlineEngineStrategy(Strategy):
 
     def forecasts(self, ctx: Context) -> dict[str, Forecast]:
         out: dict[str, Forecast] = {}
+        listed = set(ctx.view.symbols)
         for sym in sorted(self._s):
-            if ctx.view.latest(sym) is None:
+            if sym not in listed or ctx.view.latest(sym) is None:  # no data yet (e.g. a later listing in a short run)
                 continue
             st = self._s[sym]
             held = float(ctx.positions.get(sym, 0))

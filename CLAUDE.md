@@ -17,8 +17,9 @@ rate limiter, reconciler, watchdog, halts), SQLite/Redis bus, simulated venue, I
 replays the unchanged backtest engine against the real account, nightly parity, 20 conformance scenarios, chaos tests.
 Its exit criterion of 2+ weeks continuous paper trading is the owner's run (README "Milestone 3"); the IB adapter is
 untested against a real TWS session. Which strategy to paper-trade is still the owner's call. M4–M5 not started.
-Strategy T (trendline break-and-retest, `strategies/trendline/`, `risk/stop_sizing.py`, 2026-12-15) is pre-registered
-(`research/hypotheses/T_trendline_break_retest.md`, 6 trials) and not yet backtested on real data; its parameters are
+Strategy T (trendline break-and-retest, `strategies/trendline/`, `risk/stop_sizing.py`, 2026-12-15) was pre-registered
+(`research/hypotheses/T_trendline_break_retest.md`, 6 trials) and **failed** it on 2026-12-15 (NSE positive only at 1×
+costs, drawdown worse than buy-and-hold; US loses): dropped, any redesign is T v2. Its parameters are
 `TrendlineConfig`'s defaults, fixed before testing. It sizes from its stop, so it runs with `[risk] enabled = false`.
 
 ## Hard rules
@@ -73,7 +74,7 @@ Strategy T (trendline break-and-retest, `strategies/trendline/`, `risk/stop_sizi
 
 ```powershell
 $env:PYTHONPATH = "src"
-python -m unittest discover -s tests -t .          # 224 tests, ~110 s; run before every commit
+python -m unittest discover -s tests -t .          # 225 tests, ~110 s; run before every commit
 python -m quant backtest --config config/trend_us_etf.toml   # also trend_nse_etf.toml, trend_crypto_inr.toml
 python -m quant backtest --config config/trend_us_etf.toml --cost-multiplier 2
 python -m quant backtest --config config/statarb_us_etf.toml        # Strategy B; also portfolio_us_etf.toml (A+B)

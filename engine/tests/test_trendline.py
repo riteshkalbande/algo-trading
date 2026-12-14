@@ -314,6 +314,22 @@ class ExitTest(unittest.TestCase):
         self.assertEqual(tr2.line, line)
 
 
+    def test_trail_re_anchors_after_a_failed_redraw(self):
+        """A swing low whose redraw is crossed still becomes an anchor: the next higher low draws from it. (With a
+        single fixed anchor the trail froze: a BTC long from 2020-04 kept its entry stop through 2022.)"""
+        lows = [100.0, 100.8, 100.5, 101.0, 102.0, 102.6, 103.2, 103.5, 104.2]
+        bars = [OHLC(day(d), lo + 0.5, lo + 1.5, lo, lo + 1.0) for d, lo in enumerate(lows)]
+        f = FineBars()
+        tr = TrendlineTrail(1, 99.0, Trendline("counter", UP, X(0), 100.0, X(2), 100.5, -1), wick_buffer=0.1)
+        for d, b in enumerate(bars):
+            f.add(b)
+            piv = {6: [Pivot("L", 4, X(4), 102.0, 6)], 8: [Pivot("L", 7, X(7), 103.5, 8)]}.get(d, [])
+            tr.update(b, piv, f, 0.1)
+            if d == 6:
+                self.assertEqual((tr.line.x1, tr.line.x2), (X(0), X(2)))  # day 3's low crosses both redraws
+        self.assertEqual((tr.line.x1, tr.line.x2), (X(4), X(7)))
+        self.assertAlmostEqual(tr.stop, 104.0 - 0.1)
+
 # -- timeframes: closed bars only ---------------------------------------------------------------------------
 class TimeframeTest(unittest.TestCase):
     def daily(self, d0: dt.date, n: int, hour=23, minute=59, second=59, weekdays_only=False):

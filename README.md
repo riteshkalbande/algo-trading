@@ -61,7 +61,7 @@ engine/src/quant/
   runtime/ (M3)        bus.py (SQLite / Redis Streams), gateway.py, paper.py (runner, replay broker), parity.py,
                        feed.py, scenarios.py (conformance runner), cli_paper.py (`quant paper ...`)
 engine/config/         universe + run configs (TOML); paper/*.example.toml (copy outside the repo and fill in)
-engine/tests/          224 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
+engine/tests/          225 tests: golden, look-ahead, hand-computed fixtures, fee schedules, TDS, lots, repairs, accounting,
                        risk engine (Ledoit-Wolf vs the paper's formula, breakers, gate, 5 000-scenario property test),
                        regime (HMM look-ahead exit test), Strategy B, validation statistics, two-sleeve engine,
                        trend presets and compare; M3: OMS, ledger, bus, conformance scenarios, paper loop, parity,
@@ -96,6 +96,8 @@ python -m quant fetch-coinmetrics                                 # free BTC pri
 python -m quant riskband --config config/riskband_crypto_btc_v2.toml  # Strategy M v2 score (needs fetch-coinmetrics)
 python -m quant riskband --config config/riskband_crypto_btc_v3.toml  # v3 (frozen 2026-12-14): today's call
 python ../research/scripts/riskband_forward.py    # weekly v3 forward-test status + append-only decision log
+python ../research/scripts/trendline_report.py config/trendline_crypto_btc.toml config/trend_crypto_btc.toml results/t_btc.json
+                                                  # Strategy T: both exits, 1x/2x costs, trades, after tax, vs A and hold
 python -m quant riskband --config config/riskband_crypto_btc.toml # Strategy M: today's risk score + band DCA vs plain DCA
                                                                  # vs lump sum (also riskband_crypto_eth; --base-fracs)
 python -m quant backtest --config config/trendline_us_etf.toml   # Strategy T (also trendline_nse_etf, trendline_crypto_inr;
@@ -456,7 +458,7 @@ cycle, all cash is invested by the time the score reaches 0.5 (`deploy_by_half =
 
 Not promoted; `quant riskband` prints the current score and band.
 
-## Strategy T: trendline break-and-retest (built 2026-12-15, not yet tested)
+## Strategy T: trendline break-and-retest (built 2026-12-15; failed its pre-registered test, dropped)
 
 Pre-registration: `research/hypotheses/T_trendline_break_retest.md` (written before any backtest; 6 trials = 3 markets x
 SR_TARGET primary / TRENDLINE_TRAIL). Code: `engine/src/quant/strategies/trendline/` (pure, no I/O) plus
@@ -479,7 +481,31 @@ SR_TARGET primary / TRENDLINE_TRAIL). Code: `engine/src/quant/strategies/trendli
   touched during a day exits at the next fill, not at the level (the strategy logs the level it would have used).
   It sizes from its own stop, so its configs run with `[risk] enabled = false`; the loader refuses otherwise.
 
-No real-data backtest has been run yet, so there are no results and nothing is promoted.
+**BTC alone (2026-12-15, addendum trials, 2016-12-12 → 2026-12-11, ₹10 lakh):**
+
+| run | Sharpe | CAGR | max DD | trades | after tax (31.2 %) |
+|---|---|---|---|---|---|
+| T SR_TARGET (primary), 1× / 2× costs | 0.42 / 0.37 | 1.3 % | −9.9 % | 12 | ₹10.5 lakh |
+| T TRENDLINE_TRAIL, 1× / 2× costs | 0.87 / 0.84 | 9.2 % | −26.2 % | 36 | ₹18.0 lakh |
+| Strategy A on BTC | 1.02 | 7.4 % | −14.6 % | – | ₹14.3 lakh |
+| Buy and hold BTC | 0.99 | 55.4 % | −81.4 % | 1 | ₹5.70 crore |
+
+The primary rule is in the market 12 % of the time and barely earns anything. Almost all of the trail run's profit
+comes from one trade (Jul 2020 – Jan 2021). A trailing-stop bug (the line stopped moving after one failed redraw) was
+found from the trade list and fixed after the first run; details in the hypothesis file.
+
+**Pre-registered 3-market test (2026-12-15): falsified, dropped.** Primary rule (SR_TARGET), Sharpe at 1× / 2× costs:
+
+| market | T SR_TARGET | T TRENDLINE_TRAIL | Strategy A | buy and hold (equal-weight) |
+|---|---|---|---|---|
+| US ETFs 2005 → | −0.70 / −0.92, max DD −93 % | −0.11 / −0.31 | 0.31 | 0.61, max DD −34 % |
+| NSE ETFs 2010 → | 0.11 / 0.00, max DD −40 % | 0.55 / 0.39 | 1.05 | 1.06, max DD −24 % |
+| Crypto INR 2016 → | 0.46 / 0.30, max DD −35 % | 1.11 / 1.00, max DD −57 % | 1.29 | 0.93, max DD −88 % |
+
+NSE is positive only at 1× costs and its drawdown is worse than buy-and-hold's, which fails rules 2 and 3. In the US,
+913 short trades lost $84k, and tight stops filled at the next open lost more than 1.5 R on 22 % of trades. The
+trailing variant's crypto result depends on a few coins (DOGE made most of it). Any redesign is T v2 with its own
+pre-registration. Full table and reasons in `research/hypotheses/T_trendline_break_retest.md`.
 
 ## Milestone 3 — risk-guarded paper trading (built 2026-12-14)
 
